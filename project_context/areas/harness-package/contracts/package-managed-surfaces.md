@@ -1,6 +1,6 @@
 # Installation and migration ownership
 
-Canonical startup text, Context rules and the optional design-resource Skill live under .codex/ty-context-managed. packages/ty-context/source-mappings.yaml derives the package assets and README. Repository authoring instructions are not shipped. A clean build removes stale dist before TypeScript compilation.
+Canonical startup text, Context rules and the optional design-resource Skill live under .agents/ty-context-managed. packages/ty-context/source-mappings.yaml derives the package assets and README. Repository authoring instructions are not shipped. A clean build removes stale dist before TypeScript compilation.
 
 New init installs startup instructions, config, global.md and context.toml only. Ordinary sync manages only the AGENTS block. User prose and files are preserved. Optional custom harness root configuration is explicit; init cannot switch existing installations between roots.
 

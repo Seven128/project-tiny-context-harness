@@ -8,4 +8,4 @@ Read this file plus explicitly selected defaults, then relevant owners as depend
 
 The project owner has retired Long-Task, DSA, DRA, formal design handoff, machine completion authority, exact Fact/Obligation accounting and their role workflows. Do not restore them as a lighter workflow or require old proof/ROI equivalence to retire them. Existing user requirements, design decisions, project tests and security boundaries remain valid.
 
-See [architecture](architecture.md), [package ownership](areas/harness-package.md) and [manifest](context.toml). Canonical portable guidance lives in .codex/ty-context-managed; package assets are derived through packages/ty-context/source-mappings.yaml. Repository-only authoring guidance is never distributed.
+See [architecture](architecture.md), [package ownership](areas/harness-package.md) and [manifest](context.toml). Canonical portable guidance lives in .agents/ty-context-managed; package assets are derived through packages/ty-context/source-mappings.yaml. Repository-only authoring guidance is never distributed.

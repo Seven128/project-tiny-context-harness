@@ -21,7 +21,7 @@
     "release:prepare": "npm run build && node tools/prepare_release.mjs"
   },
   "tyContext": {
-    "harnessFolderName": ".codex"
+    "harnessFolderName": ".agents"
   },
   "devDependencies": {
     "prettier": "^3.9.5"

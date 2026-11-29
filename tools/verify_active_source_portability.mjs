@@ -26,7 +26,7 @@ export const DEFAULT_ACTIVE_SOURCE_PORTABILITY_SURFACES = Object.freeze([
   {
     key: "managed-guidance",
     type: "tree",
-    path: ".codex/ty-context-managed",
+    path: ".agents/ty-context-managed",
   },
   {
     key: "package-managed-assets",
@@ -40,6 +40,7 @@ export const DEFAULT_ACTIVE_SOURCE_PORTABILITY_SURFACES = Object.freeze([
       "README.md",
       "README.zh-CN.md",
       "PROJECT_SPEC.md",
+      "docs/DESIGN_PRINCIPLES.md",
       "packages/ty-context/README.md",
       "docs/launch/github-release-0.12.0.md",
     ],

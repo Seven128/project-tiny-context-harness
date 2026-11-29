@@ -1,99 +1,44 @@
 # Agent Surface Recipes
 
-Project Tiny Context Harness is intentionally tool-neutral. The durable recovery contract is the same across agent tools:
+Project Tiny Context Harness is tool-neutral. The durable memory contract stays identical across coding-agent hosts:
 
-- root `AGENTS.md`
-- `project_context/context.toml`
-- `project_context/global.md`
-- `project_context/architecture.md`
-- `project_context/areas/**/*.md`
-- `make validate-context` or `ty-context validate-context`
+- root `AGENTS.md` (short managed development contract + project-local rules)
+- `project_context/global.md` and `project_context/context.toml` (plus optional `architecture.md` and sparse `areas/**/*.md`)
+- `npx --no-install ty-context validate-context`
 
-The configurable harness folder only decides where package-managed helper assets live, such as default Skills, templates, tools and `config.yaml`. It should not create a separate memory source per agent.
+The optional harness folder only decides where `config.yaml` lives (default `.agent/`). It does not create a second memory source per host.
 
 ## Quick Setup
 
-Default Codex-oriented setup:
+Install the package once (`npm install --save-dev project-tiny-context-harness`), then initialize for your host surface:
+
+**Antigravity (AGY)** — natively reads root `AGENTS.md` and `.agents/` (the default `.agent/` folder is also recognized):
 
 ```sh
-npm install -D project-tiny-context-harness@latest
-npx --yes --package project-tiny-context-harness@latest ty-context init --harness-folder .codex
-make validate-context
+npx --no-install ty-context init --harness-folder .agents
+npx --no-install ty-context validate-context
 ```
 
-Claude Code-oriented helper assets:
+Place project-owned Skills under `.agents/skills/<skill-name>/SKILL.md`, or bridge an existing `.codex/skills` directory via `.agents/skills.json` (each entry is scanned one level deep). Keep root `AGENTS.md` under 24,000 bytes and avoid duplicating the startup contract in `GEMINI.md`.
+
+**Other agent hosts** — use the default `.agent/` or select an optional folder name at `init` time:
 
 ```sh
-npm install -D project-tiny-context-harness@latest
-npx --yes --package project-tiny-context-harness@latest ty-context init --harness-folder .claude
-make validate-context
+npx --no-install ty-context init --harness-folder .codex     # Codex
+npx --no-install ty-context init --harness-folder .claude    # Claude Code
+npx --no-install ty-context init --harness-folder .cursor    # Cursor
+npx --no-install ty-context init --harness-folder .gemini    # Gemini CLI
+npx --no-install ty-context init --harness-folder .opencode  # OpenCode / Cline / Roo
 ```
 
-Cursor-oriented helper assets:
-
-```sh
-npm install -D project-tiny-context-harness@latest
-npx --yes --package project-tiny-context-harness@latest ty-context init --harness-folder .cursor
-make validate-context
-```
-
-Gemini CLI-oriented helper assets:
-
-```sh
-npm install -D project-tiny-context-harness@latest
-npx --yes --package project-tiny-context-harness@latest ty-context init --harness-folder .gemini
-make validate-context
-```
-
-Cline or Roo-oriented helper assets:
-
-```sh
-npm install -D project-tiny-context-harness@latest
-npx --yes --package project-tiny-context-harness@latest ty-context init --harness-folder .cline
-npx --yes --package project-tiny-context-harness@latest ty-context init --harness-folder .roo
-make validate-context
-```
-
-For an existing repository, add `--adopt`:
-
-```sh
-npx --yes --package project-tiny-context-harness@latest ty-context init --adopt --harness-folder .codex
-```
-
-## OpenCode And Other Agents
-
-For OpenCode or any agent surface that is not in the interactive menu, use a custom harness folder only for support assets:
-
-```sh
-npm install -D project-tiny-context-harness@latest
-npx --yes --package project-tiny-context-harness@latest ty-context init --harness-folder .opencode
-make validate-context
-```
-
-The important part is still the root `AGENTS.md` plus `project_context/**`. If an agent does not automatically read the helper folder, point it at the root recovery contract explicitly:
-
-```text
-Read AGENTS.md and project_context/** first. Summarize the project goal, non-goals, architecture boundaries, validation entry points and next safe action before proposing code changes.
-```
+For an existing repository, add `--adopt`. Changing an existing installation's harness root requires separate migration rather than re-running `init` with a different folder.
 
 ## Sharing One Repo Across Tools
 
-Use one source of durable truth:
+Keep one shared durable memory source:
 
-- Keep `AGENTS.md` as the short startup router.
-- Keep durable project facts in `project_context/**`.
-- Keep visual identity facts in `DESIGN.md` when relevant.
-- Keep tool-specific helper assets under one configured harness folder.
-- Run `ty-context sync` after changing the configured harness folder.
-- Run `ty-context doctor` if an agent seems to be reading the wrong helper folder.
+- Keep `AGENTS.md` as the startup contract and `project_context/**` as durable project facts.
+- If a host uses its own entrypoint (`CLAUDE.md`, `GEMINI.md`, Cursor rules), keep host-specific preferences there and route back to `AGENTS.md` and `project_context/**` rather than duplicating project facts.
+- Run `npx --no-install ty-context doctor` to inspect observable startup shadowing (`AGENTS.override.md`, coexisting `GEMINI.md`, or `AGENTS.md` exceeding 24,000 bytes).
 
-Avoid this pattern:
-
-```text
-.codex/project_context/**
-.claude/project_context/**
-.cursor/project_context/**
-```
-
-That splits the repo memory and creates drift. If multiple tools need different local preferences, keep those preferences in tool-specific config, not in separate copies of project truth.
-
+Avoid splitting project memory into per-tool folders (`.codex/project_context/**`, `.claude/project_context/**`, `.cursor/project_context/**`); duplicated memory drifts immediately.

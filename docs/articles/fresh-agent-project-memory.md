@@ -1,157 +1,52 @@
 # Fresh Coding-Agent Sessions Need Project Memory, Not More Ceremony
 
-AI coding agents are often strong inside one focused thread. The harder failure mode is the next thread.
+AI coding agents are often strong inside one focused thread. The harder failure mode is the next thread: the code and tests are still there, but the project-specific intent, non-goals, ownership boundaries and confirmed trade-offs that shaped prior decisions are gone.
 
-A new session may have the same repository, the same tests and the same issue, but it no longer has the project-specific context that shaped the last decision:
+Tiny Context addresses that narrow problem with two repo-native pieces—durable project memory (`project_context/**`) and one short development contract (`AGENTS.md`)—instead of prescribing an engineering workflow.
 
-- why the repository is organized this way
-- which old approach should not come back
-- which validation path is the maintainer's first stop
-- which facts belong in a shared project memory rather than a chat transcript
-- when a task should stay code-first instead of becoming a planning exercise
+## The Minimal Shape
 
-Project Tiny Context Harness is built for that smaller problem. It is repo-native project memory for AI coding agents, not an autonomous Tiny Context system.
-
-## The Small Shape
-
-The package installs a compact recovery surface:
+A fresh schema-5 initialization creates only four files:
 
 ```text
 AGENTS.md
+.agent/config.yaml          # or an explicit folder such as .agents
 project_context/
   context.toml
   global.md
-  architecture.md
-  areas/main.md
-  areas/main/verification.md
 ```
 
-The intended split is simple:
+Architecture docs, sparse Areas/workspaces, verification notes and adopted design-resource references are added only when durable facts actually require them.
 
-- `AGENTS.md` stays the short startup router and hard-boundary surface.
-- `project_context/**` holds durable project facts a fresh agent should recover.
-- role Skills keep reusable agent workflows out of the startup path.
-- `validate-context` checks that the recovery surface is present and not misleading.
+- **`AGENTS.md`** stays compact (short startup contract + project-local hard boundaries).
+- **`project_context/**`** gives each durable fact a clear single owner readable offline without any CLI.
+- **Optional design-resource methods** (`assets/skills/design-resource/`) stay outside the default startup path and are opted into only when needed.
 
-This is not a task log. It is not a second issue tracker. It is not a place to store test results.
+## Why Drop Heavy Stage Ceremony?
 
-The useful Context answers questions a fresh agent repeatedly needs:
+Earlier versions of this repository experimented with phase gates, role workflows, task state, exact Fact/Obligation ledgers and proof compilers. In practice, ordinary engineering work paid high authoring and maintenance overhead while structural checks still could not prove undeclared user intent, real runtime behavior or model compliance.
 
-- What is this project trying to preserve?
-- What is explicitly out of scope?
-- Where are the architecture and ownership boundaries?
-- What validation command should be tried first?
-- Which previous design should not be reintroduced?
+Modern agents already internalize the understand → inspect → implement → test → repair loop. What they actually lose between sessions is **durable project memory**. Dropping mandatory ceremony lets implementation depth and verification scale naturally with task risk.
 
-## Why Not Just Keep Growing AGENTS.md?
+## What `validate-context` Does—and Does Not Do
 
-`AGENTS.md` is useful because it is predictable. A fresh agent can start there.
+`ty-context validate-context` checks structural recoverability only:
 
-The problem is that a single startup file becomes noisy when it carries every kind of information:
+- manifest syntax and safe relative paths
+- registered and direct-default targets
+- Unicode/case-fold canonical identity collisions
+- explicitly declared local UTF-8 `ty-context-controlling-source` dependencies
 
-- permanent project boundaries
-- temporary task state
-- design rationale
-- validation commands
-- role-specific checklists
-- local tool quirks
-- onboarding notes
+It does not enforce fixed headings, ban TODOs, verify prose truth or prove product quality. Tests, CI, real target-runtime observation and human review remain the quality authority.
 
-Project Tiny Context Harness treats `AGENTS.md` as the router:
-
-```text
-Read the project Context first.
-Use the Context graph to find relevant areas.
-Respect project non-goals and validation boundaries.
-Update Context only when durable facts change.
-Do not treat Context as proof that tests passed.
-```
-
-Then the long-lived facts live in smaller files with clearer ownership.
-
-## Why Drop The Stage Ceremony?
-
-Earlier versions of this project were closer to a full Tiny Context workflow: lifecycle phases, task state, stage-specific skills, work-product trees and frequent gates.
-
-That shape had a real cost. Ordinary and medium-sized coding tasks spent too much time moving through phases and checking artifacts. More importantly, modern coding agents already internalize much of the local loop: understand the request, inspect code, choose an implementation path, edit, test and repair.
-
-The current design keeps the part with the clearest return:
-
-```text
-durable project facts that survive fresh sessions
-```
-
-It drops the default requirement that every task become a staged process.
-
-## What The Validator Does
-
-`validate-context` is intentionally narrow. It checks recoverability:
-
-- required Context files exist
-- the Context graph points to valid paths
-- role names and metadata are shaped correctly
-- obvious fake verification-result claims are rejected
-
-It does not prove product quality.
-
-That separation matters. The repository's own tests, CI, review and human acceptance still prove whether the product works. The Harness only helps future agent sessions find the right project facts and validation entry points.
-
-## When It Helps
-
-This approach is most useful when:
-
-- agents keep rediscovering the same project intent
-- multiple tools or chats touch the same repository
-- reviews reveal that agents missed an old boundary
-- validation commands are easy to forget
-- decisions are stable enough to belong in the repo
-
-It is less useful when:
-
-- the repository is tiny and self-evident
-- a task needs only one local code edit
-- the missing knowledge is external library documentation
-- the team actually wants a full spec-first or task-state workflow
-
-## Try It
-
-Use npm for the normal install path:
+## Quick Sanity Check
 
 ```sh
-npm install -D project-tiny-context-harness@latest
-npx --yes --package project-tiny-context-harness@latest ty-context init
-make validate-context
+npm install --save-dev project-tiny-context-harness
+npx --no-install ty-context init
+npx --no-install ty-context validate-context
 ```
 
-Use the source checkout path for private review, source-preview testing or package development:
+After filling in `project_context/global.md` (and any optional owners), start a fresh agent chat and ask it to summarize the project's goals, non-goals, boundaries and validation entrypoints before editing. If it recovers them accurately without rescanning the repo, the memory surface is doing its job.
 
-```sh
-git clone https://github.com/Seven128/project-tiny-context-harness.git
-cd project-tiny-context-harness
-npm ci
-npm run smoke:quickstart
-```
-
-Then run a fresh-agent recovery check:
-
-```text
-Read AGENTS.md and project_context/** first. Summarize the project goal, non-goals, architecture boundaries, validation entry points and next safe action before proposing code changes.
-```
-
-If that answer is accurate without rediscovering the repository from scratch, the Harness is doing its job.
-
-## The Claim Boundary
-
-The current public claim is deliberately narrow:
-
-```text
-Project Tiny Context Harness helps fresh coding-agent sessions recover durable project intent, boundaries and validation paths.
-```
-
-It is not a benchmark-proven productivity multiplier. It does not replace tests, CI, review, issue trackers, specs, retrieval tools or human judgment.
-
-The question worth testing in real repositories is smaller and more useful:
-
-```text
-Which project facts should every fresh agent recover before it edits code?
-```
+For the full design principles and boundaries, see [`DESIGN_PRINCIPLES.md`](../DESIGN_PRINCIPLES.md).

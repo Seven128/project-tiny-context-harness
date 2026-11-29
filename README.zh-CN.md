@@ -2,7 +2,7 @@
 
 Tiny Context 只做两件事：保存跨任务有效的项目事实，以及在 `AGENTS.md` 中安装一份自动适用的短开发契约。初始化、查询、文件维护、校验、升级和导出为这两件事服务。
 
-当前源码版本 **0.12.0**，配置 schema **5**；旧 schema 4 的更新模式为 **upgrade-required**。完整命令说明见 [英文 README](README.md)，迁移细节见 [迁移说明](packages/ty-context/migrations/README.md)。源码尚未发布时，使用本地构建的 tarball，不要假定 npm 上的版本已经包含这些修改。
+当前源码版本 **0.12.1**，配置 schema **5**；旧 schema 4 的更新模式为 **upgrade-required**。完整命令说明见 [英文 README](README.md)，设计理念与核心原理见 [PROJECT_SPEC](PROJECT_SPEC.md) 与 [设计原则](docs/DESIGN_PRINCIPLES.md)，迁移细节见 [迁移说明](packages/ty-context/migrations/README.md)。源码尚未发布时，使用本地构建的 tarball，不要假定 npm 上的版本已经包含这些修改。
 
 ## 最小开始
 
@@ -12,9 +12,9 @@ Tiny Context 只做两件事：保存跨任务有效的项目事实，以及在 
 npx --no-install ty-context init
 ```
 
-默认只创建 `AGENTS.md`、`.agent/config.yaml`、`project_context/global.md`、`project_context/context.toml`。已有文件保留，未知事实留为 TODO。维护锁可能临时创建 `tmp/ty-context`，它不是开发任务状态。可用 `--adopt` 标记已有项目；显式 `--harness-folder .codex` 会把可选位置记录进 `package.json`，不能用它绕过已有安装的迁移。
+默认只创建 `AGENTS.md`、`.agent/config.yaml`、`project_context/global.md`、`project_context/context.toml`。已有文件保留，未知事实留为 TODO。维护锁可能临时创建 `tmp/ty-context`，它不是开发任务状态。可用 `--adopt` 标记已有项目；显式 `--harness-folder .agents`（或 `.codex`）会把可选位置记录进 `package.json`，不能用它绕过已有安装的迁移。
 
-默认不创建架构、Area、设计系统、角色 Skill、Hook、Makefile、工具目录或 CI。已有设计资料和用户决定仍然有效。`doctor` 会提示根目录 `AGENTS.override.md` 等可观察的覆盖；文件存在不等于当前模型已经加载或遵循它。
+默认不创建架构、Area、设计系统、角色 Skill、Hook、Makefile、工具目录或 CI。已有设计资料和用户决定仍然有效。`doctor` 会提示根目录 `AGENTS.override.md` 遮蔽、与 `GEMINI.md` 并存，以及 `AGENTS.md` 超过 24,000 字节（Antigravity 等宿主的单文件截断上限）等可观察条件；文件存在不等于当前模型已经加载或遵循它。
 
 ## 内容与读取
 
@@ -77,8 +77,14 @@ Long-Task、DSA/DRA、角色流程、设计证明、观察器、排名路由及�
 
 短契约要求理解输入、尊重授权与项目约束、自主实施、直接设计迭代、实际验证、修复问题、按需维护事实和如实交付；不附加固定表格、流程阶段或 Gate。
 
+## 可选设计资源 Skill 与 Antigravity（AGY）接入
+
+包内随附可选的 `assets/skills/design-resource/`（含 `SKILL.md`、`references/stitch.md`、`references/adoption.md`、`agents/openai.yaml`），用于在需要时通过 Stitch 创建或修订设计资源并按范围采用；普通实现修复无需调用该 Skill。`init`、`sync`、`upgrade` 均不会自动安装或覆盖项目级 Skill。
+
+- **Antigravity（AGY）**：原生读取根目录 `AGENTS.md`，同时兼容默认的 `.agent/` 与主路径 `.agents/`（可通过 `--harness-folder .agents` 显式选用）。如需启用可选 Skill，可将整个 `assets/skills/design-resource/` 复制到 `.agents/skills/design-resource/`，或在现有项目 Skill 中引用已安装的包路径；既有 `.codex/skills` 也可通过 `.agents/skills.json` 声明桥接。`agents/openai.yaml` 仅为支持该元数据的宿主提供提示，Antigravity 需通过 `mcp_config.json`、插件或 MCP 路由单独配置 MCP 连接。
+
 ## 源码开发
 
 临时导出入口见 `ty-context export-context --help`。source-pack 只更新登记在自身清单中且未被修改的生成文件；保留未登记的用户文件和历史目录，拒绝覆盖已编辑的生成内容。导出集合不是跨文件原子事务，也不成为长期 Context 或产品验证证据。
 
-构建使用普通 TypeScript，测试覆盖保留能力、真实旧版本事务恢复和实际 tarball 消费。canonical 位于 `.codex/ty-context-managed`，通过 source mappings 同步到包。打包前清理旧 dist，避免退役模块残留。测试只能证明其检查范围和入口文本分发，不能证明模型遵循程度或未经测量的提速。
+构建使用普通 TypeScript，测试覆盖保留能力、真实旧版本事务恢复和实际 tarball 消费。canonical 位于 `.agents/ty-context-managed`，通过 source mappings 同步到包。打包前清理旧 dist，避免退役模块残留。测试只能证明其检查范围和入口文本分发，不能证明模型遵循程度或未经测量的提速。

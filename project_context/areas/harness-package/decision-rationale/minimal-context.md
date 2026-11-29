@@ -7,3 +7,5 @@ Keep stable Catalog and file-safety owners because they preserve useful facts an
 Nonrecursive default_files was chosen because promoting an implicit architecture default to a default node changes child traversal. Migration compares exact normalized body sets. Offline reading remains possible, and structural checking does not turn arbitrary prose into a dependency.
 
 Future additions should solve a concrete recurring project-memory or maintenance problem in an existing owner, without rebuilding a task workflow or general design platform.
+
+Product design rationale and underlying principles live concisely in PROJECT_SPEC.md and docs/DESIGN_PRINCIPLES.md rather than per-task spec files. Update those two owners in place when principles or trade-offs change, condense retired mechanisms into lessons instead of accumulating historical prose (Git preserves removed versions), and avoid duplicating rationale across Context, README and guides.

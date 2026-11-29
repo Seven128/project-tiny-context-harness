@@ -1,7 +1,7 @@
 name: Context structure
 on:
   pull_request:
-    paths: ['project_context/**', 'AGENTS.md', '.codex/config.yaml']
+    paths: ['project_context/**', 'AGENTS.md', '.agents/config.yaml']
 permissions:
   contents: read
 jobs:

@@ -46,3 +46,14 @@ test("doctor reports observable startup shadowing without requiring design scaff
  const report=await runDoctor(root);assert.deepEqual(report.errors,[]);assert.match(report.warnings.join("\n"),/AGENTS.override.md/);
  await assert.rejects(readFile(path.join(root,"DESIGN.md")),{code:"ENOENT"});
 });
+test("doctor reports observable Antigravity startup conditions (GEMINI.md and 24KB AGENTS.md cap)",async(t)=>{
+ const root=await fixture(t);await runInit(root,{adopt:false,force:false});
+ await writeFile(path.join(root,"GEMINI.md"),"# Local Gemini rules\n");
+ const agentsPath=path.join(root,"AGENTS.md");
+ const original=await readFile(agentsPath,"utf8");
+ await writeFile(agentsPath,original+"\n"+"x".repeat(25_000)+"\n");
+ const report=await runDoctor(root);assert.deepEqual(report.errors,[]);
+ const warnings=report.warnings.join("\n");
+ assert.match(warnings,/GEMINI\.md/);
+ assert.match(warnings,/24,000 bytes/);
+});

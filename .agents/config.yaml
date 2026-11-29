@@ -10,4 +10,4 @@ never_overwrite:
   - src/**
   - tests/**
   - .work_products/**
-  - .codex/state/**
+  - .agents/state/**

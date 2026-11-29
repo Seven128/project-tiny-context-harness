@@ -1,166 +1,65 @@
 # Adopt An Existing Repository
 
-Use this guide when a repository already has code, tests, documentation, agent rules or team conventions. The goal is to add Minimal Context Harness without turning the project into a full Tiny Context process.
+Use this guide when a repository already has code, tests, documentation or agent rules. The goal is to add durable project memory without imposing a staged workflow.
 
-## Before You Start
+## 1. Inspect Existing Agent Surfaces
 
-Create a branch and check the current state:
+Skim existing instruction and project-fact files first:
 
-```sh
-git switch -c try-project-tiny-context-harness
-git status --short
-```
-
-Skim existing project-memory surfaces:
-
-- `AGENTS.md`, `CLAUDE.md`, `.cursor/rules`, `.opencode`, `.gemini`, `.codex`, `.github/copilot-instructions.md`
+- `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.agents`, `.cursor/rules`, `.opencode`, `.gemini`, `.codex`, `.github/copilot-instructions.md`
 - `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/**`
-- test and release commands in package scripts, Makefiles or CI
+- Existing test, lint and release commands in `package.json` or CI
 
-The Harness should preserve useful local guidance. It should not replace project tests, review, CI or issue tracking.
+Tiny Context preserves surrounding prose in `AGENTS.md` and leaves existing project files untouched. It does not replace project tests, review or CI.
 
-## Add The Harness
+## 2. Initialize Non-Destructively
 
-Normal npm path:
-
-```sh
-npm install -D project-tiny-context-harness@latest
-npx --yes --package project-tiny-context-harness@latest ty-context init --adopt
-make validate-context
-```
-
-Source checkout preview:
-
-Browser preview:
-
-```text
-Open https://codespaces.new/Seven128/project-tiny-context-harness
-```
-
-When the Codespace finishes `npm ci`, run:
+Requires Node.js 24 or newer:
 
 ```sh
-npm run smoke:quickstart
-npm run preview:pack
-```
-
-Local preview:
-
-```sh
-git clone https://github.com/Seven128/project-tiny-context-harness.git
-cd project-tiny-context-harness
-npm ci
-npm run smoke:quickstart
-npm run preview:pack
-```
-
-For source-preview testing in an external repository, use the local packed tarball only if you are comfortable testing a local package build:
-
-```sh
-cd /path/to/your/test-repo
-npm install -D /path/to/project-tiny-context-harness/tmp/ty-context/source-preview/package/project-tiny-context-harness-0.11.0.tgz
+npm install --save-dev project-tiny-context-harness
 npx --no-install ty-context init --adopt
-make validate-context
+npx --no-install ty-context validate-context
 ```
 
-Do this on a branch or disposable copy first. The tarball path is a source-preview path, not a stable install URL.
-
-## What To Check
-
-The expected recovery surface is small:
+Plain `init --adopt` adds only:
 
 ```text
-AGENTS.md
+AGENTS.md                   # appends the managed contract block; preserves user prose
+.agent/config.yaml          # or your chosen --harness-folder (e.g. .agents)
 project_context/
   context.toml
   global.md
-  architecture.md
-  areas/main.md
-  areas/main/verification.md
 ```
 
-Review the generated files for three things:
+Architecture, Areas, verification files and design resources are optional—add them only when durable non-code facts justify separate owners.
 
-1. Do they describe the project goal and non-goals accurately?
-2. Do they point to the right architecture boundaries and validation paths?
-3. Do they avoid storing one-off test results, release logs, raw CI output or private notes?
+## 3. Keep One Shared Memory Contract
 
-If something is wrong, edit the generated Context before asking another agent to use it.
+Keep durable project facts in one place (`AGENTS.md` + `project_context/**`):
 
-## Existing Agent Files
+- `CLAUDE.md` / `GEMINI.md`: avoid duplicating project facts; if present, keep host-specific notes minimal and point back to `AGENTS.md` and `project_context/**`.
+- Cursor rules: keep editor-specific behavior there, not a second copy of architecture or non-goals.
+- Antigravity / OpenCode / Gemini / Codex folders: use them for host config and project Skills, not separate project memory.
 
-Keep one shared durable memory contract:
-
-```text
-AGENTS.md + project_context/**
-```
-
-Tool-specific files can still exist, but they should route back to that shared contract:
-
-- `CLAUDE.md`: tell Claude Code to read `AGENTS.md` and `project_context/**`.
-- Cursor rules: keep editor-specific behavior there, not a second copy of project facts.
-- OpenCode/Gemini/Codex folders: use them for support assets, not separate project memory.
-
-Avoid copying the same project goal, architecture boundary or validation command into every tool-specific file. Duplicated memory drifts.
-
-## Existing Docs
-
-Do not move everything from README or CONTRIBUTING into Context.
-
-Good Context facts:
-
+Put in `project_context/**`:
 - project goal and explicit non-goals
-- ownership and architecture boundaries
-- validation entry points a fresh agent should know before code changes
-- durable lessons from repeated debugging or handoff failures
+- ownership, dependency and lifecycle boundaries
+- confirmed user decisions with rationale and reassessment conditions
+- repeatable validation and operational entrypoints
 
-Keep elsewhere:
+Keep outside `project_context/**`:
+- full user docs, API references, release logs and issue backlogs
+- task progress, one-off test outputs and debugging transcripts
+- visual design files, prototypes and generated exports (keep them outside Context and link from their owning Context when adopted)
 
-- complete user documentation
-- full test reports
-- issue backlog and task state
-- release notes
-- detailed API reference
-- team-specific process docs that agents do not need at session start
+## 4. Validate and Sanity-Check Recovery
 
-## Validation
-
-Run:
+Run structural checks:
 
 ```sh
-make validate-context
-git diff --check
+npx --no-install ty-context validate-context
+npx --no-install ty-context doctor
 ```
 
-Then run the project's own focused test or smoke command. `validate-context` checks recovery facts; it does not prove product quality.
-
-## First Fresh-Agent Test
-
-Use a new chat and ask:
-
-```text
-Read AGENTS.md and project_context/** first. Summarize the project goal, non-goals, architecture boundaries, validation entry points and next safe action before proposing code changes.
-```
-
-A useful answer should recover the project memory without rediscovering the whole repository from scratch. It should not claim tests passed unless it actually ran them.
-
-## Commit Shape
-
-Keep the first adoption commit easy to review:
-
-- generated Harness files
-- small edits that correct project goal, boundaries and validation paths
-- optional routing notes in existing tool-specific agent files
-
-Avoid bundling unrelated refactors, test rewrites or feature work into the adoption commit.
-
-## Report Back
-
-After trying it on a real repository, open an [adoption report](https://github.com/Seven128/project-tiny-context-harness/issues/new?template=adoption_report.yml) with:
-
-- what your agents kept rediscovering
-- what the generated Context made easier to recover
-- what was too noisy, too thin or unclear
-- which existing agent files or docs were hard to reconcile
-
-Recovery evidence is useful. Benchmark or productivity claims need fresh controlled runs.
+Then start a fresh agent session and verify it can recover the project's real goal, non-goals, ownership boundaries and validation commands from `AGENTS.md` + `project_context/**` without rescanning the whole repository. Structural validation checks paths and explicitly declared local dependencies—not factual truth or product correctness.

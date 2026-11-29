@@ -1,6 +1,6 @@
 # Repository maintenance
 
-This repository maintains Tiny Context's package, canonical managed sources and maintenance commands. Use .codex/skills/authoring/harness_package_design/SKILL.md for those changes. Read relevant project Context; edit canonical owners and synchronize generated package assets.
+This repository maintains Tiny Context's package, canonical managed sources and maintenance commands. Use .agents/skills/harness-package-design/SKILL.md for those changes. Read relevant project Context; edit canonical owners and synchronize generated package assets.
 
 Work directly on main unless the user selects isolation. Preserve unrelated changes. Do not create branches/worktrees or publish as a Harness workflow. Clean up only task-owned, verified-merged branches when applicable.
 

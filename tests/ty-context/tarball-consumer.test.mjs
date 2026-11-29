@@ -49,7 +49,7 @@ test("actual tarball supports optional design resources, minimal init and real s
   run(root,[npmCli,"install","--ignore-scripts","--no-audit","--no-fund",tarball]);
   const installed=path.join(root,"node_modules/project-tiny-context-harness"),cli=path.join(installed,"dist/cli.js");
   const packagedSkill=path.join(installed,"assets/skills/design-resource");
-  const canonicalSkill=path.join(repository,".codex/ty-context-managed/skills/design-resource");
+  const canonicalSkill=path.join(repository,".agents/ty-context-managed/skills/design-resource");
   assert.deepEqual(await files(path.join(installed,"assets/skills")),designSkillFiles.map(file=>`design-resource/${file}`));
   assert.deepEqual(await files(canonicalSkill),designSkillFiles);
   for(const file of designSkillFiles) {
@@ -80,7 +80,7 @@ test("actual tarball supports optional design resources, minimal init and real s
     assert.notEqual(retired.status,0);
     assert.match(retired.stderr,/retired in schema 5/);
   }
-  const localSkill=path.join(fresh,".codex/skills/design-resource");
+  const localSkill=path.join(fresh,".agents/skills/design-resource");
   await mkdir(path.dirname(localSkill),{recursive:true});
   await cp(packagedSkill,localSkill,{recursive:true});
   assert.deepEqual(await files(localSkill),designSkillFiles);

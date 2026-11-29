@@ -1,113 +1,33 @@
 # Comparison Guide
 
-Project Tiny Context Harness is intentionally narrow. It is not trying to be the coding agent, the task manager, the spec system or the retrieval engine.
-
-Use this guide when evaluating how it fits beside tools you may already use.
-
-## Core Difference
-
-```text
-Project Tiny Context Harness owns durable repo memory for fresh-agent recovery.
-```
-
-It installs a small recovery surface:
-
-- `AGENTS.md` as the startup router
-- `project_context/**` as maintained project facts
-- role Skills for explicit product, UI/UX, engineering and export requests
-- `validate-context` to check that the recovery surface exists and avoids fake test-result claims
-
-It leaves product quality to the repository's own tests, CI, review and human acceptance.
+Project Tiny Context Harness is intentionally narrow: it owns **durable repo memory and a short startup development contract**, not an agent runtime, task manager, spec workflow or semantic code index. See [`DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md) for the underlying rationale.
 
 ## At A Glance
 
-| Adjacent category | What it usually owns | How Harness fits |
-|---|---|---|
-| `AGENTS.md` alone | Startup instructions and hard boundaries. | Harness keeps `AGENTS.md` short and puts durable project facts behind it in `project_context/**`. |
-| Spec-first kits | Feature specs, plans and implementation tasks. | Complementary. Keep final durable project facts in Context; do not require a spec chain for every task. |
-| Full Tiny Context / role workflows | Coordinated process, phase artifacts, reviews and approvals. | Lighter default. Use those processes when ceremony is warranted; Harness keeps ordinary repo memory small. |
-| Task planners | Backlog decomposition, task state and execution tracking. | Complementary. Harness does not own task state; it owns recovery facts fresh agents should know before work. |
-| Code intelligence / retrieval | Symbols, references, external docs and semantic lookup. | Complementary. Harness stores local project intent, boundaries and validation paths that should travel with the repo. |
-| IDE or agent memory | Tool-specific continuity inside one product. | Portable fallback. Harness files are plain repo assets that Codex, Claude Code, Cursor, Gemini CLI, OpenCode and humans can read. |
-| Project docs | Human onboarding, user docs, API docs and release notes. | Complementary. Context is the smaller machine-readable recovery path for coding-agent work. |
+| Adjacent category | What it owns | How Tiny Context fits |
+| --- | --- | --- |
+| `AGENTS.md` alone | Startup instructions and hard boundaries. | Keeps `AGENTS.md` short and moves durable project facts into owned files under `project_context/**`. |
+| Spec-first / workflow kits | Feature specs, phased plans and execution artifacts. | Complementary. Use heavier specs only when warranted; extract settled durable facts into `project_context/**`. |
+| Task trackers / planners | Backlog decomposition, assignments and task state. | Complementary. Tiny Context stores durable project facts, never task progress. |
+| Code search / LSP / RAG | Symbols, call sites, external docs and retrieval. | Complementary. Tiny Context stores repo-specific intent, non-goals, ownership and validation entrypoints that code alone does not explain. |
+| Vendor/IDE agent memory | Tool-specific session continuity. | Portable repo-native baseline shared by Antigravity, Codex, Claude Code, Cursor, Gemini CLI, OpenCode and humans. |
+| README / API docs | Human onboarding, reference docs and release notes. | Complementary. Context is the smaller recovery surface an agent reads before editing. |
 
-## Use Harness When
+## Use Tiny Context When
 
-- New agent chats keep rediscovering the same project goal, non-goals or boundaries.
-- You use more than one coding-agent surface on the same repository.
-- Existing agent rules have grown into duplicated project memory.
-- Agents often ask which tests or validation path matters before a change.
-- You want a small repo-owned memory contract before adopting heavier process.
+- Fresh sessions keep rediscovering the same project goals, non-goals, ownership boundaries or validation commands.
+- Multiple people or coding-agent hosts touch the same repository and need one shared memory contract.
+- A single `AGENTS.md` has started to bloat or duplicate project rules across tool-specific files.
 
 ## Use Something Else When
 
-- You need a full autonomous coding agent runtime.
-- You need backlog ownership, task assignment, sprint planning or issue state.
-- You need semantic code search, symbol navigation or external documentation retrieval.
-- You need compliance-grade Tiny Context approvals and audit evidence.
-- You need proof that a code change works; use tests, CI, review and human acceptance.
+- You want an autonomous agent runtime, backlog manager, semantic code index or compliance-grade approval workflow.
+- You need proof that code works—use project tests, CI, runtime observation and human review.
 
-## Common Combinations
+## Admission Test for Context Facts
 
-With `AGENTS.md`:
+Before writing a fact into `project_context/**`, ask:
 
-```text
-AGENTS.md says what to read first and what must not happen.
-project_context/** says what the project is, where boundaries live and how to validate changes.
-```
+> Would a fresh coding agent need this durable fact to make a safe change, and is it hard to recover accurately from code alone?
 
-With spec-first tools:
-
-```text
-Use specs for high-uncertainty features.
-After decisions stabilize, extract durable project facts into project_context/**.
-```
-
-With task planners:
-
-```text
-Keep backlog and task status in the planner.
-Keep stable project memory and validation paths in the repo.
-```
-
-With code-intelligence tools:
-
-```text
-Use retrieval for symbols, APIs and docs.
-Use Context for project intent, ownership, non-goals and repeatable validation paths.
-```
-
-With multiple agent surfaces:
-
-```text
-Route each tool-specific file back to root AGENTS.md and project_context/**.
-Do not maintain separate project memories per tool.
-```
-
-## Decision Rule
-
-Ask this before adding information to Harness Context:
-
-```text
-Would a fresh coding agent need this fact before proposing a safe code change?
-```
-
-If yes, it may belong in `project_context/**`.
-
-If no, keep it in README, tests, source comments, issue trackers, specs, release notes, local tool memory or team docs.
-
-## Claims Boundary
-
-Do not evaluate Harness as:
-
-- a benchmark-proven productivity multiplier
-- a replacement for tests or review
-- a better coding agent
-- a full Tiny Context framework
-- a semantic index
-
-Evaluate it as:
-
-```text
-Does this small repo-owned recovery surface reduce repeated context rediscovery across fresh agent sessions?
-```
+If yes, record it at its single owning file. If no, keep it in code, tests, README, issue trackers or task-local notes.

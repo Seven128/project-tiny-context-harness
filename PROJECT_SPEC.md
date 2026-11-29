@@ -2,6 +2,8 @@
 
 Tiny Context preserves project-specific information and supplies a short automatically applicable development contract. It helps an agent recover intent and maintain files; it does not prescribe an entire engineering workflow.
 
+For the underlying design philosophy, trade-offs, retired-mechanism lessons and spec restraint rules, see [`docs/DESIGN_PRINCIPLES.md`](docs/DESIGN_PRINCIPLES.md).
+
 ## Durable memory
 
 Keep difficult-to-recover goals, non-goals, responsibilities, dependency and lifecycle boundaries, user decisions, rationale, operational entrypoints and references. Code owns exact implementation. Existing design sources remain useful without a formal adoption state machine. No task ledger, fixed headings or claims of fact correctness from structural validation.

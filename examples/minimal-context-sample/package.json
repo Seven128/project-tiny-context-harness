@@ -7,6 +7,6 @@
     "validate-context": "node ../../packages/ty-context/dist/cli.js validate-context"
   },
   "tyContext": {
-    "harnessFolderName": ".codex"
+    "harnessFolderName": ".agents"
   }
 }

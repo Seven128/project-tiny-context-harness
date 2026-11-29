@@ -66,12 +66,20 @@ export async function runDoctor(
       report.warnings.push(
         "AGENTS.md has no complete Tiny Context managed block.",
       );
+    if (Buffer.byteLength(agents, "utf8") > 24_000)
+      report.warnings.push(
+        "AGENTS.md exceeds 24,000 bytes; hosts with per-file rule caps such as Antigravity may truncate it.",
+      );
   } catch {
     report.warnings.push("AGENTS.md is unreadable or missing.");
   }
   if (await pathExists(path.join(repository, "AGENTS.override.md")))
     report.warnings.push(
       "AGENTS.override.md may shadow root AGENTS.md. Review the actual host entry; files existing does not prove the instructions were loaded.",
+    );
+  if (await pathExists(path.join(repository, "GEMINI.md")))
+    report.warnings.push(
+      "GEMINI.md coexists with root AGENTS.md. Review host rule precedence and avoid conflicting startup contracts; files existing does not prove which instructions were loaded.",
     );
   report.info.push(
     "Host-specific global/nested overrides and loaded instructions are not proven by this structural inspection. No global configuration is changed.",

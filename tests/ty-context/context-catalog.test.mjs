@@ -110,7 +110,7 @@ test("Library and CLI consume the same Context rule contract", async () => {
 
 test("canonical and packaged Context rules stay byte-identical", async () => {
   const paths = [
-    ".codex/ty-context-managed/minimal_tools/context_rules.json",
+    ".agents/ty-context-managed/minimal_tools/context_rules.json",
     "packages/ty-context/assets/tools/context_rules.json",
   ];
   const contents = await Promise.all(
