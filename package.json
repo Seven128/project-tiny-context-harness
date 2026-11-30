@@ -24,6 +24,6 @@
     "harnessFolderName": ".agents"
   },
   "devDependencies": {
-    "prettier": "^3.9.5"
+    "prettier": "^3.10.1"
   }
 }
