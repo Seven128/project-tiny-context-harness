@@ -7,45 +7,89 @@ root = "packages/ty-context"
 context = "project_context/areas/harness-package.md"
 kind = "npm-package"
 default = true
+summary = "Package CLI scope, schema-5 maintenance boundaries, and distribution ownership"
 
 [[context]]
 path = "project_context/areas/harness-package/foundation/context-model.md"
 role = "foundation"
 read_policy = "on-demand"
-triggers = ["context model", "design resource references", "controlling sources"]
+summary = "Catalog discovery, progressive index/routing metadata, controlling sources, and file mutation invariants"
+owns = [
+  "packages/ty-context/src/lib/context-catalog/**",
+  "packages/ty-context/src/lib/context-manifest*",
+  "packages/ty-context/src/lib/context-markdown/**",
+  "packages/ty-context/src/lib/context-controlling-source.ts",
+  "packages/ty-context/src/lib/context-create/**",
+  "packages/ty-context/src/lib/context-register/**",
+  "packages/ty-context/src/lib/context-move/**",
+  "packages/ty-context/src/lib/context-mutation/**",
+  "packages/ty-context/src/lib/context-inspect/**",
+  "packages/ty-context/src/lib/validators.ts",
+]
+triggers = ["context model", "design resource references", "controlling sources", "progressive index"]
 
 [[context]]
 path = "project_context/areas/harness-package/contracts/workflow-contract.md"
 role = "contract"
 read_policy = "on-demand"
+summary = "Short AGENTS.md development contract boundaries and optional design-resource skill scope"
+owns = [
+  ".agents/ty-context-managed/agents/**",
+  "packages/ty-context/src/lib/doctor.ts",
+  "packages/ty-context/src/commands/doctor.ts",
+]
 triggers = ["workflow contract", "development contract", "adopted design implementation", "capability reuse"]
 
 [[context]]
 path = "project_context/areas/harness-package/contracts/package-managed-surfaces.md"
 role = "contract"
 read_policy = "on-demand"
+summary = "Managed asset sync, init/sync boundaries, optional design-resource Skill packaging, and schema-4 retirement"
+owns = [
+  ".agents/ty-context-managed/skills/**",
+  "packages/ty-context/source-mappings.yaml",
+  "packages/ty-context/src/lib/init.ts",
+  "packages/ty-context/src/lib/sync-engine.ts",
+  "packages/ty-context/src/lib/skills.ts",
+  "packages/ty-context/src/commands/skill.ts",
+  "packages/ty-context/src/lib/upgrade.ts",
+  "packages/ty-context/src/lib/retirement-*.ts",
+  "packages/ty-context/src/lib/package-source.ts",
+]
 triggers = ["package managed surfaces", "optional skills", "design resource distribution", "Stitch MCP"]
 
 [[context]]
 path = "project_context/areas/harness-package/contracts/temporary-content-governance.md"
 role = "contract"
 read_policy = "on-demand"
-triggers = ["temporary content governance"]
+summary = "Temporary export, backup, lock, and redaction boundaries outside durable Context"
+owns = [
+  "packages/ty-context/src/lib/context-export.ts",
+  "packages/ty-context/src/lib/source-pack-*.ts",
+  "packages/ty-context/src/lib/maintenance-*.ts",
+]
+triggers = ["temporary content governance", "export-context", "source-pack"]
 
 [[context]]
 path = "project_context/areas/harness-package/decision-rationale/minimal-context.md"
 role = "decision-rationale"
 read_policy = "on-demand"
-triggers = ["minimal context"]
+summary = "Why schema 5 retired workflow machinery and how product spec restraint is maintained"
+owns = ["PROJECT_SPEC.md", "docs/DESIGN_PRINCIPLES.md"]
+triggers = ["minimal context", "design rationale", "retired workflow"]
 
 [[context]]
 path = "project_context/areas/harness-package/implementation-index.md"
 role = "implementation-index"
 read_policy = "on-demand"
-triggers = ["implementation index"]
+summary = "High-level code entrypoint map for packages/ty-context and managed assets"
+owns = ["packages/ty-context/src/commands/**", "packages/ty-context/src/cli.ts"]
+triggers = ["implementation index", "code entrypoints"]
 
 [[context]]
 path = "project_context/areas/harness-package/verification.md"
 role = "verification"
 read_policy = "on-demand"
-triggers = ["verification"]
+summary = "Build, regression suite, source parity, pinned schema-4 fixture, and tarball verification commands"
+owns = ["tests/ty-context/**", "tools/build_package.mjs", "tools/prepare_schema4_fixture.mjs"]
+triggers = ["verification", "tests", "tarball"]

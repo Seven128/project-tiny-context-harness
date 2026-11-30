@@ -6,6 +6,8 @@ interface RegisterOptions {
   path?: string;
   role?: string;
   read_policy?: string;
+  summary?: string;
+  owns: string[];
   read_when?: string;
   triggers: string[];
   default_children: string[];
@@ -32,6 +34,8 @@ export async function contextRegister(args: string[]): Promise<void> {
       context_path: options.path,
       role: options.role,
       read_policy: options.read_policy,
+      summary: options.summary,
+      owns: options.owns,
       read_when: options.read_when,
       triggers: options.triggers,
       default_children: options.default_children,
@@ -52,6 +56,7 @@ export async function contextRegister(args: string[]): Promise<void> {
 
 function parseRegisterArgs(args: string[]): RegisterOptions {
   const options: RegisterOptions = {
+    owns: [],
     triggers: [],
     default_children: [],
     apply: false,
@@ -74,6 +79,14 @@ function parseRegisterArgs(args: string[]): RegisterOptions {
     else if (argument === "--read-policy")
       index = readValue(args, index, argument, (value) => {
         options.read_policy = singleValue(options.read_policy, value, argument);
+      });
+    else if (argument === "--summary")
+      index = readValue(args, index, argument, (value) => {
+        options.summary = singleValue(options.summary, value, argument);
+      });
+    else if (argument === "--owns")
+      index = readValue(args, index, argument, (value) => {
+        options.owns.push(value);
       });
     else if (argument === "--read-when")
       index = readValue(args, index, argument, (value) => {
@@ -136,8 +149,8 @@ function singleValue(
 
 function contextRegisterHelp(): string {
   return `ty-context context register --path <project_context/file.md> --role <role>
-  [--read-policy default|on-demand] [--read-when <text>]
-  [--trigger <literal>]... [--default-child <context-path>]...
+  [--read-policy default|on-demand] [--summary <text>] [--owns <path-or-glob>]...
+  [--read-when <text>] [--trigger <literal>]... [--default-child <context-path>]...
   [--apply] [--format text|json]
 
 Dry-run is the default. Registration requires an existing unregistered,

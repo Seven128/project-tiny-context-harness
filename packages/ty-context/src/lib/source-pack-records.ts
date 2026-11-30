@@ -105,7 +105,8 @@ export async function collectContextArtifacts(
       files,
       warnings,
       relative,
-      relative.startsWith("project_context/"),
+      relative === "project_context/global.md" ||
+        relative === "project_context/context.toml",
     );
   }
   for (const file of await listFiles(

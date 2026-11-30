@@ -28,10 +28,13 @@ export function contextCatalogIdentity(catalog: ContextCatalog): string {
         context: entry.context,
         kind: entry.kind,
         default: entry.default,
+        summary: entry.summary ?? null,
       })),
       contexts: (catalog.manifest?.contexts ?? []).map((entry) => ({
         path: entry.path,
         role: entry.role,
+        summary: entry.summary ?? null,
+        owns: [...(entry.owns ?? [])],
         read_policy: entry.read_policy ?? null,
         read_when: entry.read_when ?? null,
         triggers: [...entry.triggers],

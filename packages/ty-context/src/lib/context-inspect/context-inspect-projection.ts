@@ -37,6 +37,9 @@ export function projectContextInspection(input: {
     source: coreRole !== undefined ? "core" : (registered?.source ?? null),
     role: coreRole ?? registered?.role ?? null,
     read_policy: registered?.read_policy ?? null,
+    summary:
+      registered?.area?.summary ?? registered?.context?.summary ?? null,
+    owns: [...(registered?.context?.owns ?? [])],
     read_when: registered?.context?.read_when ?? null,
     triggers: [...(registered?.context?.triggers ?? [])],
     default_children: [...(registered?.context?.default_children ?? [])],

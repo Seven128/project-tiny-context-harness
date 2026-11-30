@@ -13,6 +13,8 @@ export interface NormalizedRegisterInput {
   path: string;
   role: ContextRole;
   read_policy: "default" | "on-demand";
+  summary?: string;
+  owns: string[];
   read_when?: string;
   triggers: string[];
   default_children: string[];
@@ -37,6 +39,13 @@ export function normalizeContextRegisterInput(
     path: contextPath,
     role,
     read_policy: readPolicy as "default" | "on-demand",
+    summary: optionalBoundedText(input.summary, "summary", 256),
+    owns: boundedUniqueValues(
+      (input.owns ?? []).map(normalizeContextPath),
+      "owns",
+      64,
+      512,
+    ),
     read_when: optionalBoundedText(input.read_when, "read-when", 1024),
     triggers: boundedUniqueValues(input.triggers ?? [], "trigger", 64, 128),
     default_children: boundedUniqueValues(

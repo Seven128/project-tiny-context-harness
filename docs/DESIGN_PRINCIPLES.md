@@ -26,10 +26,10 @@ A reliable repository memory depends on keeping four kinds of information distin
 
 ## 3. Minimal Default Footprint and Bounded Discovery
 
-- **Small by default**: plain `init` creates only `AGENTS.md`, `<harness-root>/config.yaml`, `project_context/global.md` and `project_context/context.toml`. Schema 5 defaults only to `global.md` plus explicit project selections (`default_files` without child traversal, default Areas, or `read_policy = "default"` nodes with transitive `default_children`). Architecture, Areas, verification docs and design resources are all opt-in.
-- **Offline-first and tool-neutral**: `ty-context context list --default` assists discovery, but plain files remain directly readable without installing a CLI over the network or tying memory to one agent vendor. Multiple hosts share one `AGENTS.md` + `project_context/**` instead of keeping per-tool copies.
-- **Dependency-driven widening, not blind scanning**: agents start from defaults, locate owners from affected implementation and follow actual dependencies and controlling sources without waiting for trigger keywords. Reading adjacent areas or workspaces expands understanding, never authorization to edit them.
-- **Single owner per durable fact**: keep sparse Areas/workspaces only where durable non-code facts exist; link to the owning document instead of repeating rules across files.
+- **Small by default, layered by change rate**: plain `init` creates only `AGENTS.md`, `<harness-root>/config.yaml`, `project_context/global.md` and `project_context/context.toml`. Keep layers separated by abstraction and change frequency: L0 (`AGENTS.md` managed block) stays compact and universal; L1 (`context.toml` optional `summary` scope + `owns` path prefixes/globs, queried via `context list --index` or `context for <path>`) stays coarse-grained so routine edits do not churn the index; L2 (`project_context/**`) holds durable intent per single owner; L3 holds code and external controlling sources. Schema 5 defaults only to `global.md` plus explicit project selections (`default_files` without child traversal, default Areas, or `read_policy = "default"` nodes with transitive `default_children`). Architecture, Areas, verification docs and design resources are all opt-in.
+- **Offline-first and tool-neutral**: `ty-context context list --default`, `--index`, and `context for <path>` assist discovery, but plain files remain directly readable without installing a CLI over the network or tying memory to one agent vendor. Multiple hosts share one `AGENTS.md` + `project_context/**` instead of keeping per-tool copies.
+- **Dependency-driven widening, not blind scanning**: agents start from defaults, locate owners deterministically from affected code paths (`areas.root` / `owns`) or L1 summaries, and follow actual dependencies and controlling sources without waiting for trigger keywords. Reading adjacent areas or workspaces expands understanding, never authorization to edit them.
+- **Single owner per durable fact**: keep sparse Areas/workspaces only where durable non-code facts exist; link to the owning document instead of repeating rules across files. Keep `doctor` soft budgets aligned with LLM context cost (6 KB per default file / 16 KB total default body advisory defaults).
 
 ## 4. Protected Implementation Freedom and Proportional Cost
 
@@ -43,7 +43,7 @@ Visual and interactive design artifacts (sources, references, prototypes, assets
 
 - **Candidate ≠ Preferred direction ≠ Adopted requirement**: adoption is explicit and scoped; partial adoption replaces only its scope and preserves remaining valid references.
 - **Preserve non-visual authority**: visual references never silently override business, data, accessibility or platform constraints; stale rules never silently negate an authorized design change.
-- **Separate implementation from authoring**: ordinary UI fixes reuse existing adopted resources and compare actual target-runtime results without invoking a generator or starting a new adoption cycle. Specialized creation/revision methods remain an optional Skill (`assets/skills/design-resource/`) that projects may adopt, compose or replace locally.
+- **Separate implementation from authoring**: ordinary UI fixes reuse existing adopted resources and compare actual target-runtime results without invoking a design generator or starting a new adoption cycle. Repo-native interactive prototype delivery, distilled UI/UX craft, and optional Stitch import live in the opt-in `design-resource` Skill—alongside `solution-research`, `durable-goal`, `handoff`, and `development-execution`—which projects can install selectively via `ty-context skill install`, compose, or replace locally.
 
 ## 6. Fail-Closed File Safety and Honest Recovery Boundaries
 

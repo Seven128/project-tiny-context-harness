@@ -6,6 +6,8 @@ export function renderContextInspectText(result: ContextInspectResult): string {
     `registration=${result.registration} source=${result.source ?? "none"} role=${result.role ?? "unknown"}`,
     `read_policy=${result.read_policy ?? "none"} bytes=${result.bytes}`,
     `default=${result.default_footprint.selected}${result.default_footprint.reasons.length > 0 ? ` reasons=${result.default_footprint.reasons.join(",")}` : ""}`,
+    `summary=${result.summary ?? "none"}`,
+    `owns=${result.owns.length > 0 ? result.owns.join(", ") : "none"}`,
     `read_when=${result.read_when ?? "none"}`,
     `triggers=${result.triggers.length > 0 ? result.triggers.join(", ") : "none"}`,
     `default_children=${result.default_children.length > 0 ? result.default_children.join(", ") : "none"}`,

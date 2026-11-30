@@ -15,6 +15,7 @@ export interface ContextAreaEntry {
   context: string;
   kind?: string;
   default: boolean;
+  summary?: string;
   forbidden_runtime_dependencies: string[];
 }
 
@@ -22,6 +23,8 @@ export interface ContextNodeEntry {
   line: number;
   path: string;
   role: string;
+  summary?: string;
+  owns?: string[];
   read_when?: string;
   read_policy?: string;
   triggers: string[];
@@ -71,6 +74,7 @@ export function parseContextManifest(
     const kind = optionalString(value, "kind", location, errors);
     const defaultArea =
       optionalBoolean(value, "default", location, errors) ?? false;
+    const summary = optionalString(value, "summary", location, errors);
     const forbiddenRuntimeDependencies = optionalStringArray(
       value,
       "forbidden_runtime_dependencies",
@@ -85,6 +89,7 @@ export function parseContextManifest(
         context,
         kind,
         default: defaultArea,
+        summary,
         forbidden_runtime_dependencies: forbiddenRuntimeDependencies,
       });
     }
@@ -96,6 +101,8 @@ export function parseContextManifest(
     rejectUnknownFields(value, CONTEXT_NODE_FIELDS, location, errors);
     const path = requiredString(value, "path", location, errors);
     const role = requiredString(value, "role", location, errors);
+    const summary = optionalString(value, "summary", location, errors);
+    const owns = optionalStringArray(value, "owns", location, errors);
     const readWhen = optionalString(value, "read_when", location, errors);
     const readPolicy = optionalString(value, "read_policy", location, errors);
     const triggers = optionalStringArray(value, "triggers", location, errors);
@@ -110,6 +117,8 @@ export function parseContextManifest(
         line: contextLines[index] ?? 1,
         path,
         role,
+        summary,
+        owns,
         read_when: readWhen,
         read_policy: readPolicy,
         triggers,

@@ -32,37 +32,57 @@ export async function runValidator(
   const catalog = await loadContextCatalog(projectRoot);
   const errors = catalogErrors(catalog.diagnostics);
   const warnings = catalogWarnings(catalog.diagnostics);
-  for (const file of catalog.context_files) {
-    try {
-      const content = await readFile(file.absolute_path, "utf8");
-      const registered = catalog.registered_contexts.find(
-        (entry) => entry.path === file.path,
-      );
-      errors.push(
-        ...(registered
-          ? validateContextRegistrationContent(
-              projectRoot,
-              file.path,
-              content,
-              registered.role,
-              registered.read_policy,
-            )
-          : validateContextContentForRole(
-              projectRoot,
-              file.path,
-              content,
-              catalog.roles_by_path.get(file.path) ?? "domain",
-            )),
-      );
-    } catch (error) {
+  const registeredByPath = new Map(
+    catalog.registered_contexts.map((entry) => [entry.path, entry]),
+  );
+  const loadedBytes = new Map<string, Uint8Array>();
+  const readableFiles = [];
+  const readResults = await Promise.all(
+    catalog.context_files.map(async (file) => {
+      try {
+        const bytes = await readFile(file.absolute_path);
+        return { file, bytes, error: undefined as unknown };
+      } catch (error) {
+        return { file, bytes: undefined, error };
+      }
+    }),
+  );
+  for (const { file, bytes, error } of readResults) {
+    if (error !== undefined || !bytes) {
       errors.push(file.path + ": " + String(error));
+      continue;
+    }
+    loadedBytes.set(file.path, bytes);
+    readableFiles.push(file);
+    const registered = registeredByPath.get(file.path);
+    if (registered) {
+      errors.push(
+        ...validateFrontMatterForRegistration(
+          file.path,
+          bytes.toString("utf8"),
+          registered.role,
+          registered.read_policy,
+        ),
+      );
     }
   }
   const markdown = await analyzeContextMarkdownCatalog({
     project_root: catalog.project_root,
-    files: catalog.context_files,
+    files: readableFiles,
     long_line_threshold: 1000,
+    file_overrides: loadedBytes,
   });
+  for (const entry of markdown.invalid_declarations) {
+    if (entry.raw.includes("ty-context-controlling-source")) {
+      errors.push(
+        entry.path +
+          ":" +
+          entry.line +
+          " invalid declared dependency: " +
+          entry.reason,
+      );
+    }
+  }
   for (const declaration of markdown.controlling_sources)
     if (declaration.status !== "valid")
       errors.push(
@@ -114,7 +134,19 @@ export function validateContextRegistrationContent(
   role: ContextRole,
   readPolicy?: string,
 ): string[] {
-  const errors = validateContextContentForRole(root, file, content, role);
+  return [
+    ...validateContextContentForRole(root, file, content, role),
+    ...validateFrontMatterForRegistration(file, content, role, readPolicy),
+  ];
+}
+
+function validateFrontMatterForRegistration(
+  file: string,
+  content: string,
+  role: ContextRole,
+  readPolicy?: string,
+): string[] {
+  const errors: string[] = [];
   const front = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
   if (front) {
     try {

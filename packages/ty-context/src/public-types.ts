@@ -4,6 +4,13 @@ export type {
   CatalogDiagnostic,
 } from "./lib/context-catalog/catalog-types.js";
 export type {
+  ContextIndexEntry,
+  ContextIndexResult,
+  ContextForMatch,
+  ContextForOptions,
+  ContextForResult,
+} from "./lib/context-catalog/catalog-index.js";
+export type {
   ContextManifest,
   ContextRole,
 } from "./lib/context-manifest-schema.js";
@@ -23,3 +30,12 @@ export type {
   ContextMoveInput,
   ContextMoveResult,
 } from "./lib/context-move/context-move-types.js";
+export type {
+  PackagedSkillInfo,
+  SkillListResult,
+  SkillInstallOptions,
+  SkillUpdateOptions,
+  SkillInstallItemResult,
+  SkillInstallResult,
+  SkillUpdateResult,
+} from "./lib/skills.js";

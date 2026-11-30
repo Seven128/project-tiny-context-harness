@@ -363,7 +363,7 @@ async function collectSourceFiles(
     files,
     warnings,
     "project_context/architecture.md",
-    true,
+    false,
   );
   await addIfExists(
     projectRoot,

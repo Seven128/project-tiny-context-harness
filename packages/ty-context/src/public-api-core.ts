@@ -5,6 +5,10 @@ export { runUpgrade, runUpgradeReport } from "./lib/upgrade.js";
 export { runDoctor } from "./lib/doctor.js";
 export { runValidator } from "./lib/validators.js";
 export { loadContextCatalog } from "./lib/context-catalog/catalog-load.js";
+export {
+  buildContextIndex,
+  resolveContextForTargets,
+} from "./lib/context-catalog/catalog-index.js";
 export { selectDefaultContextPaths } from "./lib/context-catalog/catalog-default-footprint.js";
 export { inspectContext } from "./lib/context-inspect/context-inspect.js";
 export { createContextScaffold } from "./lib/context-create/context-create.js";
@@ -17,3 +21,10 @@ export {
 } from "./lib/context-mutation/mutation-recovery.js";
 export { runExportContext } from "./lib/context-export.js";
 export { runSourcePackExport } from "./lib/source-pack-export.js";
+export {
+  SKILL_LOCAL_DIR,
+  isReservedSkillLocalPath,
+  listPackagedSkills,
+  installPackagedSkills,
+  updatePackagedSkills,
+} from "./lib/skills.js";

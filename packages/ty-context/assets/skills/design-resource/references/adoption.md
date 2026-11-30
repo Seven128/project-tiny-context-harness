@@ -1,56 +1,46 @@
-# Adoption and Context ownership
+# Repo layout, shared component continuity, and adoption
 
-Use the existing owner and manifest mechanisms. Adoption changes the project's implementation requirements only within its confirmed scope; it is not a new registry, approval workflow or task state machine.
+Use existing Context owners and `project_context/context.toml`. Adoption updates implementation requirements strictly within its confirmed scope—it is not a separate registry, approval state machine, or task tracker.
 
-## Current basis and scope
+## 1. Authority states and scoped adoption
 
-A candidate is an exploration. A preferred direction guides further work. An adopted resource is a current requirement within its declared scope. A newer file, generation success or attractive preview cannot make that decision. Use the user's existing authorization; do not ask again for an already approved adoption. If adoption is undecided, retain the current basis and report the candidate without silently changing requirements.
+- **Candidate** = isolated exploration. **Preferred direction** = guidance for further iteration. **Adopted resource** = active requirement within its declared scope. Recency, generation success, or an attractive preview never auto-adopts.
+- Apply adoption only under clear user authorization (do not re-ask for already approved adoption). Keep one active basis per scope; partial adoption replaces only its scope and preserves remaining valid references.
+- Reconcile authority conflicts during authorized adoption: visuals never silently override business, accessibility, or platform constraints, and stale rules never silently negate an authorized design change. Report unresolved conflicts rather than fabricating agreement.
 
-The affected Context owner keeps the current entry, object and applicable platform, component or region, state and theme, as needed to distinguish it from other requirements. One scope has one current basis; an entry may map several nonconflicting scopes to different resources. Partial adoption replaces only the affected scope and preserves the remaining valid references. Shared component resources belong to the shared owner; page owners link there instead of repeating its rules.
+## 2. Repo-native resource layout (optional default)
 
-Resolve affected authority conflicts as part of authorized adoption. Business meaning, shared design rules, accessibility and platform constraints retain their respective owners. Update superseded decisions and stale navigation within scope; neither an image nor an old rule silently overrides the others. Distinguish an approved requirement from an implementation that has not yet caught up. If the decision needed to resolve a conflict is not authorized or clear, explain that conflict and preserve the unresolved requirement rather than fabricating agreement.
-
-## Resource location and entry
-
-Use an existing equivalent layout when present. This is an example, not required scaffolding:
+Reuse an existing project layout when present; otherwise organize editable sources outside `project_context/**`:
 
 ```text
 project_context/areas/<area>/<owner>.md
-docs/design-resources/<surface>/<component>/
-  ADOPTED.md                  # Current entry mapping resources to scopes
-  adopted/<resource>/
-    README.md                 # Opening, coverage, behavior, comparison conditions
-    source/                   # Available editable sources or prototype
-    reference/                # Current visual or motion references
-    assets/                   # Necessary assets and origins
-  candidates/<run>/           # Exploration and revision material when needed
+docs/design-resources/<surface>/
+  DESIGN.md                  # Visual system baseline (color, type, spacing, radius, elevation, motion)
+  ADOPTED.md                 # Maps current adopted resources to scopes and shared dependencies
+  prototype/                 # Current editable interactive source & required assets
+  candidates/<task>/         # Isolated exploration workspaces (not active requirements)
 ```
 
-The names, folders and local-file layout are optional. Stable external project links are valid resources; preserve available exports when needed to reduce access or remote-change risk. Do not imply a local export is editable or that it matches the current remote version without checking.
+Keep downloads, temp exports, and raw capture screenshots in ignored output paths; keep only the needed editable source and runtime assets in Git (using LFS for large media where configured). Do not fabricate empty directories or redundant screenshot/video suites when the interactive prototype already covers both review and engineering handover. Place project-specific surface paths, shared component tables, and preview-tool conventions inside this skill's reserved `local/` directory (e.g., `local/adapter.md`) so `ty-context skill update` preserves them untouched.
 
-Context holds durable adoption references, scope, confirmed decisions, reasons and authority boundaries. Source files, images, videos, asset lists, prompts, generation history and comparison evidence stay with resources or task material. Task progress and implementation migration notes stay task-local. Global Context needs only useful brief navigation; resource directories do not become default Context because an owner links to them.
+## 3. Shared component continuity
 
-## Reuse the existing source declaration
+Identify shared product/interaction components during design, recording ownership in existing owners rather than a parallel global catalog:
 
-An existing component or feature owner may include this declaration and prose, adapted to the project's actual scope:
+- **Start from real product components**: Inspect live code components, public props/events, theme tokens, and real consumers before designing. Reuse established semantics rather than inventing a second prototype component library (while never letting outdated code restrict authorized new design).
+- **Adapt only across real runtime boundaries**: In a compatible runtime, import existing components/helpers directly with mock display data (no real writes). Across incompatible runtimes (e.g., browser prototype for native mobile/mini-program), keep presentation adaptation in one shared prototype module linked to its production code owner and label it explicitly as a design preview.
+- **Isolate candidates and retire deliberately**: Candidate folders reference existing shared components without mutating them; put experimental variants beside the candidate. On selection, promote the chosen source and shared component dependencies into the active design entry; production code changes follow implementation authorization. Before deleting rejected candidates or replaced components, check all live consumers.
+
+## 4. Controlling-source declaration and validator bounds
+
+Declare a repo-relative local UTF-8 entry once on its owning Context (other owners link that owner):
 
 ```markdown
-<!-- ty-context-controlling-source domain="design" path="docs/design-resources/web/results/ADOPTED.md" -->
+<!-- ty-context-controlling-source domain="design" path="docs/design-resources/web/ADOPTED.md" -->
 
-The current result-list composition and assets are requirements for desktop,
-light theme and populated results, through the entry above. This owner retains
-business and state meaning; shared visual rules belong to the existing shared
-design owner. Other regions, themes and states retain their current requirements.
+Controls result-list composition and assets for desktop, light theme, populated state.
+Business/state meaning stays with this owner; shared visual rules stay with the shared design owner.
 ```
 
-The path is repository-relative and names a local UTF-8 entry, not an image or design binary. Register the owner only as needed using the existing manifest. Declare a shared entry once in its owning Context; other owners link that owner, since duplicate declarations of the same target are diagnosed even within the same domain. Ordinary historical or candidate links are not controlling declarations. A required local text dependency can be explicitly declared from Context; links or declarations inside a resource entry outside Context are not recursively validated. Media files and remote resources require the appropriate explicit checks when the task needs them.
-
-Development follows defaults and affected owners to the current entry, then reads relevant sources and behavior notes and actually views the current visuals. Scope does not depend on the user saying a trigger keyword. Missing current inputs are reported as specific missing constraints, never reinterpreted as an unconstrained design. Access limitations can leave a portion unverified while independent work continues.
-
-## Implementation and evidence boundary
-
-Within the adopted scope, implement faithfully in the target runtime and compare the actual UI and relevant behavior under the entry's material comparison conditions. Check owned layout, typography, colors, icons, assets and interaction as relevant. Report and resolve platform limitations and conflicts. Ordinary fixes follow existing adopted resources; authorized design changes update resources and their owners. Never revise design requirements just to make current code pass a comparison.
-
-`validate-context` checks declared local paths, canonical identities, safety, UTF-8 readability and supported ownership conflicts. It does not recursively load images or prototypes, check remote access, run design tools, infer natural-language scope collisions or establish resource-bundle completeness. Overlapping design scopes need review; existing duplicate/domain diagnostics concern declarations of the same target, not semantic design agreement.
-
-Neither these files nor a successful check prove user approval, agent viewing, a preview's correspondence to current code, aesthetic quality, working interaction or production completion. Report the actual resource and implementation checks separately. Do not add a design preflight, fixed handoff document, hash gate or completion certificate.
+- `ty-context validate-context` checks local UTF-8 existence, canonical NFC/case identity, path safety, and duplicate declarations of the same target. It does **not** recursively check linked assets/media/prototypes, verify remote URLs, infer natural-language scope overlaps, or prove visual viewing, user approval, or runtime fidelity.
+- Never alter adopted requirements merely to make current code pass a comparison.

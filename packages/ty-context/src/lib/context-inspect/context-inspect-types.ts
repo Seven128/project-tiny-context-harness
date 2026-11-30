@@ -13,6 +13,8 @@ export interface ContextInspectResult {
   source: "core" | "area" | "context" | null;
   role: ContextRole | null;
   read_policy: string | null;
+  summary: string | null;
+  owns: string[];
   read_when: string | null;
   triggers: string[];
   default_children: string[];

@@ -41,6 +41,7 @@ export const DEFAULT_ACTIVE_SOURCE_PORTABILITY_SURFACES = Object.freeze([
       "README.zh-CN.md",
       "PROJECT_SPEC.md",
       "docs/DESIGN_PRINCIPLES.md",
+      "docs/design-resources.md",
       "packages/ty-context/README.md",
       "docs/launch/github-release-0.12.0.md",
     ],

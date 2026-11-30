@@ -6,6 +6,8 @@ export interface ContextRegisterInput {
   context_path: string;
   role: string;
   read_policy?: string;
+  summary?: string;
+  owns?: string[];
   read_when?: string;
   triggers?: string[];
   default_children?: string[];

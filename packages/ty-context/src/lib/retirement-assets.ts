@@ -58,32 +58,41 @@ export async function inspectRetirementAssets(
         result.blockers.push(`${skill}: ${String(error)}`);
     }
   }
-  for (const asset of inventory.files) {
-    const relative = asset.path.replace("{root}", root);
-    try {
-      const before = await captureMutationFileState(repository, relative);
-      if (!before.exists) continue;
-      if (before.sha256 === asset.sha256)
-        result.files.push({
-          path: relative,
-          before,
-          after: null,
-          reason: "exact schema-4 package asset",
-        });
-      else if (
-        relative.includes("/skills/") ||
-        relative === ".codex/agents/long-task-implementation.toml"
-      )
-        result.blockers.push(
-          `${relative}: modified old executable guidance; preserve and explicitly reconcile before retirement`,
-        );
-      else
-        result.review.push(
-          `${relative}: customized file retained; review any active old command dependencies`,
-        );
-    } catch (error) {
+  const snapshots = await Promise.all(
+    inventory.files.map(async (asset) => {
+      const relative = asset.path.replace("{root}", root);
+      try {
+        const before = await captureMutationFileState(repository, relative);
+        return { asset, relative, before, error: undefined as unknown };
+      } catch (error) {
+        return { asset, relative, before: undefined, error };
+      }
+    }),
+  );
+  for (const { asset, relative, before, error } of snapshots) {
+    if (error !== undefined) {
       result.blockers.push(`${relative}: ${String(error)}`);
+      continue;
     }
+    if (!before?.exists) continue;
+    if (before.sha256 === asset.sha256)
+      result.files.push({
+        path: relative,
+        before,
+        after: null,
+        reason: "exact schema-4 package asset",
+      });
+    else if (
+      relative.includes("/skills/") ||
+      relative === ".codex/agents/long-task-implementation.toml"
+    )
+      result.blockers.push(
+        `${relative}: modified old executable guidance; preserve and explicitly reconcile before retirement`,
+      );
+    else
+      result.review.push(
+        `${relative}: customized file retained; review any active old command dependencies`,
+      );
   }
   const makefile = await captureMutationFileState(repository, "Makefile");
   if (

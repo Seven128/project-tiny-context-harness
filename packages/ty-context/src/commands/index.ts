@@ -2,6 +2,7 @@ import { doctor } from "./doctor.js";
 import { exportContext } from "./export-context.js";
 import { init } from "./init.js";
 import { packageSource } from "./package-source.js";
+import { skill } from "./skill.js";
 import { sync } from "./sync.js";
 import { upgrade } from "./upgrade.js";
 import { validate } from "./validate.js";
@@ -28,6 +29,7 @@ export const commands: Record<string, CommandHandler> = {
   upgrade,
   doctor,
   context,
+  skill,
   "export-context": exportContext,
   validate,
   "validate-context": (args) => validate(["validate-context", ...args]),
@@ -51,11 +53,16 @@ export function help(): void {
   upgrade [--check] [--json] [--sessions-stopped]  Explicitly migrate an existing installation
   doctor [--strict]                       Inspect installation and Context diagnostics
   context list --default [--json]         List default body files and selection reasons
+  context list --index [--json]           List compact L1 map of all Context files
+  context for [<path>...] [--query <t>]   Resolve owning Context files for paths or terms
   context inspect <path>                 Inspect a Context owner and references
   context create --path <path> --role <role>
   context register --path <path> --role <role> [--apply]
   context move --from <path> --to <path> [--apply]
   context transaction status|rollback|complete
+  skill list [--target <dir>] [--json]    List packaged optional workflow skills
+  skill install <name...|--all> [options] Copy optional skills into project skills folder
+  skill update [<name...>|--all] [opts]   Refresh installed packaged skills (preserves local/)
   validate-context                       Check structure and explicitly declared local dependencies
   export-context                         Export temporary project information
   package sync-source|check-source        Maintain canonical/package source parity

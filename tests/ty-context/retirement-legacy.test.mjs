@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdtemp,readFile,writeFile,rm,mkdir} from "node:fs/promises";
+import {cp,mkdtemp,readFile,writeFile,rm,mkdir} from "node:fs/promises";
 import {pathToFileURL} from "node:url";
 import os from "node:os";
 import path from "node:path";
@@ -16,10 +16,13 @@ const baseline = process.env.TY_CONTEXT_SCHEMA4_ROOT;
 if (!baseline) throw new Error("Set TY_CONTEXT_SCHEMA4_ROOT to the built, pinned 8cf2391 package root; see tools/prepare_schema4_fixture.mjs.");
 const old = async (file) => import(pathToFileURL(path.join(baseline,"dist/lib",file)).href);
 const {runInit:oldInit} = await old("init.js");
+const templateRoot = await mkdtemp(path.join(os.tmpdir(),"tiny-v4-template-"));
+await oldInit(templateRoot,{adopt:false,force:false});
+test.after(()=>rm(templateRoot,{recursive:true,force:true}));
 async function fixture(t) {
  const root=await mkdtemp(path.join(os.tmpdir(),"tiny-v4-retire-"));
  t.after(()=>rm(root,{recursive:true,force:true}));
- await oldInit(root,{adopt:false,force:false});
+ await cp(templateRoot,root,{recursive:true});
  return root;
 }
 

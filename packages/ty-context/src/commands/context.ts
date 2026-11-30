@@ -1,5 +1,6 @@
 import { CLI_EXIT_CODES, CliCommandError } from "../lib/cli-exit.js";
 import { contextCreate } from "./context-create.js";
+import { contextFor } from "./context-for.js";
 import { contextInspect } from "./context-inspect.js";
 import { contextMove } from "./context-move.js";
 import { contextRegister } from "./context-register.js";
@@ -13,6 +14,7 @@ export async function context(args: string[]): Promise<void> {
     return;
   }
   if (subcommand === "create") return contextCreate(rest);
+  if (subcommand === "for") return contextFor(rest);
   if (subcommand === "list") return contextList(rest);
   if (subcommand === "inspect") return contextInspect(rest);
   if (subcommand === "move") return contextMove(rest);
@@ -27,6 +29,8 @@ export async function context(args: string[]): Promise<void> {
 function contextHelp(): string {
   return `ty-context context commands:
   context list --default [--json]
+  context list --index [--json]
+  context for [<path>...] [--query <term>]... [--with-defaults] [--json]
   context create --path <project_context/file.md> --role <role> [--format text|json]
   context inspect <project_context/file.md> [options]
   context move --from <project_context/file.md> --to <project_context/file.md> [--apply]

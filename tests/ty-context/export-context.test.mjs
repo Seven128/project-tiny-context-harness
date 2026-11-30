@@ -166,6 +166,20 @@ test("export-context requires exactly one export mode", async () => {
   }
 });
 
+test("export-context --full treats schema-5 architecture.md as optional without missing-file warning", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "ty-context-export-minimal-"));
+  try {
+    await mkdir(path.join(root, "project_context"), { recursive: true });
+    await writeFile(path.join(root, "AGENTS.md"), "# AGENTS\n", "utf8");
+    await writeFile(path.join(root, "project_context", "global.md"), "# Global\n", "utf8");
+    await writeFile(path.join(root, "project_context", "context.toml"), "# Optional routing\n", "utf8");
+    const report = await runExportContext(root, { full: true, check: true });
+    assert.deepEqual(report.warnings, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 async function createExportProject() {
   const root = await mkdtemp(path.join(os.tmpdir(), "ty-context-export-context-"));
   await mkdir(path.join(root, ".agent", "skills", "context_development_engineer"), { recursive: true });

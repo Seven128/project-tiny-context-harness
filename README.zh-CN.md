@@ -1,90 +1,79 @@
 # Tiny Context
 
-Tiny Context 只做两件事：保存跨任务有效的项目事实，以及在 `AGENTS.md` 中安装一份自动适用的短开发契约。初始化、查询、文件维护、校验、升级和导出为这两件事服务。
+Tiny Context 是一个轻量、仓库原生的 Coding Agent 上下文胶水层：提供**持久项目记忆**（`project_context/**`）、**极薄常驻启动契约**（`AGENTS.md`，约 500 tokens）、**L1 渐进式发现**，以及 **5 个按需安装的全流程研发 Skill**。
 
-当前源码版本 **0.12.1**，配置 schema **5**；旧 schema 4 的更新模式为 **upgrade-required**。完整命令说明见 [英文 README](README.md)，设计理念与核心原理见 [PROJECT_SPEC](PROJECT_SPEC.md) 与 [设计原则](docs/DESIGN_PRINCIPLES.md)，迁移细节见 [迁移说明](packages/ty-context/migrations/README.md)。源码尚未发布时，使用本地构建的 tarball，不要假定 npm 上的版本已经包含这些修改。
+当前源码版本 **0.12.1**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。延伸阅读：[英文 README](README.md) · [产品规格](PROJECT_SPEC.md) · [设计原则](docs/DESIGN_PRINCIPLES.md) · [多宿主接入](docs/agent-surface-recipes.md) · [设计资源指南](docs/design-resources.md) · [迁移说明](packages/ty-context/migrations/README.md)。
 
-## 最小开始
+## 快速开始
 
-需要 Node.js 24 或更新版本。安装所需包版本后：
+需要 Node.js 24+。安装所需版本后执行：
 
 ```sh
+npm install --save-dev project-tiny-context-harness
 npx --no-install ty-context init
 ```
 
-默认只创建 `AGENTS.md`、`.agent/config.yaml`、`project_context/global.md`、`project_context/context.toml`。已有文件保留，未知事实留为 TODO。维护锁可能临时创建 `tmp/ty-context`，它不是开发任务状态。可用 `--adopt` 标记已有项目；显式 `--harness-folder .agents`（或 `.codex`）会把可选位置记录进 `package.json`，不能用它绕过已有安装的迁移。
+默认仅创建 **4 个文件**：`AGENTS.md`、`.agent/config.yaml`、`project_context/global.md`、`project_context/context.toml`。不自动安装架构文档、Area、设计系统、Skill、Hook、Makefile 或 CI。已有仓库追加 `--adopt`；指定宿主目录（如 Antigravity 的 `.agents`，或 `.codex`/`.claude`/`.cursor`）传 `--harness-folder <path>`。
 
-默认不创建架构、Area、设计系统、角色 Skill、Hook、Makefile、工具目录或 CI。已有设计资料和用户决定仍然有效。`doctor` 会提示根目录 `AGENTS.override.md` 遮蔽、与 `GEMINI.md` 并存，以及 `AGENTS.md` 超过 24,000 字节（Antigravity 等宿主的单文件截断上限）等可观察条件；文件存在不等于当前模型已经加载或遵循它。
+## 四层渐进式加载（L0 → L3）
 
-## 内容与读取
-
-Context 保存项目目标、非目标、责任和依赖边界、已确认决定及理由、长期约束与可重复使用的操作入口。精确值引用真实来源，不照抄代码。Context 表达预期含义，代码表达当前实现，冲突需要解释和修复。
-
-不要求固定标题、任务进度、Fact ID、源码行数或固定汇报。TODO 和历史测试记录可以存在；长期事实变化时才更新。
+- **L0 常驻契约（`AGENTS.md` 托管块，~500 tokens）**：只保留最核心的 Context 读写契约、第一性原理与证据客观校准、授权与诚实边界，几乎不变。
+- **L1 轻量路由地图（`context.toml` 中的 `summary`、`owns`、`areas`）**：只写粗粒度职责范围与目录前缀，仅模块拓扑变化时更新。
+- **L2 单点 Owner（`project_context/**/*.md`）**：按需加载，保存已拍板的目标、非目标、边界、决策理由与入口。
+- **L3 外部权威源（代码、测试、`ty-context-controlling-source` 声明的设计原型/规范）**：日常迭代高频变化，按需读取。
 
 ```sh
-npx --no-install ty-context context list --default
-npx --no-install ty-context context list --default --json
+npx --no-install ty-context context list --default [--json]
+npx --no-install ty-context context list --index [--json]
+npx --no-install ty-context context for src/payments/refund.ts [--query "recovery"] [--with-defaults] [--json]
 npx --no-install ty-context context inspect project_context/global.md
 ```
 
-新默认集合为 `global.md` 加项目显式选择。schema 5 不再把 `architecture.md` 无条件作为默认输入；manifest 是路由元数据，不是默认正文。
+CLI 可选，无 CLI 时直接读取 `project_context/global.md` 与 `project_context/context.toml` 即可；解析失败视为不完整而非空集。
 
-CLI 不可用时，直接读取 `global.md`，按 manifest 的 `default_files`、默认 Area、`read_policy = "default"` 节点及其递归 `default_children` 确定集合。直接文件和默认 Area 不自行成为子树遍历起点；子边保留旧语义，被边引用的 `never-default` 仍可进入集合。不能按 `always` 等旧名称猜测含义。
+## 5 个可选通用研发流程 Skill（按需安装）
 
-`default_files` 用于不递归的显式默认文件选择，避免把旧架构文件改为 default 节点后意外展开子树。不要求临时联网安装 CLI，不要求集合不变时重复查询。解析失败会返回非成功状态，已知部分明确标为不完整；只优先解决影响当前任务的缺口。
+包内随附 5 个按 L2/L3 渐进拆分的通用 Skill，覆盖从调研到交付的完整研发链，且全部为可选安装、不强绑流程门禁：
 
-Area/workspace 可以稀疏组织，按实际依赖扩读，读取相邻资料不意味着获得修改授权。
-
-## 维护与校验
-
-create 创建未登记草稿；register/move 默认预览，`--apply` 才通过原有文件事务写入。路径、Unicode/大小写冲突、并发内容变化和恢复保护继续有效，没有 force 绕过。当前事务为 `context-mutation-journal-v3`，恢复解析器兼容 `context-mutation-journal-v2`；无法识别的 pre-v2 记录需要匹配旧版本人工恢复。schema 4 的未完成事务必须先由兼容旧 CLI 收尾。
+- **`solution-research`（方案调研）**：问题定义核查、第一性原理根因、先澄清再比 3 版实质差异方案、历史溯源/跨领域/反证推演与 5 维完整成本核算。
+- **`design-resource`（UI/UX 设计与设计资源）**：仓库原生本地交互稿（默认带轻量批注浮层）、目标推理/视觉症状反查/配色架构/模式/动效精华、改动增量摘要、共享组件连续性、按范围采用，Stitch 降级为可选适配器。
+- **`durable-goal`（前期方案与持久化准备）**：建唯一索引/完整要求/唯一可实施技术方案（含存量改造对照表）后停在待实施确认点；严格方案修改授权边界与真实产品歧义提问跳过机制。
+- **`handoff`（方案整理与跨对话交接）**：区分“调研/设计定案增量落方案”与“日常切对话保存进度+有限清理（真删已完成计划段）”，生成可复制续作提示词（含宿主模式参考如 Antigravity `/goal` / `/swarm`）。
+- **`development-execution`（通用开发执行）**：代码→主动拉起本地服务与目标运行态验证→真实环境升级三阶闭环、按症状选最小区分证据、模块/批量纪律与工程/运行时验证红线。
 
 ```sh
-npx --no-install ty-context context transaction status
-npx --no-install ty-context context transaction complete
-npx --no-install ty-context context transaction rollback
+npx --no-install ty-context skill list [--target .agents/skills] [--json]
+npx --no-install ty-context skill install solution-research durable-goal handoff [--target .agents/skills]
+npx --no-install ty-context skill install --all [--target .agents/skills] [--dry-run]
+npx --no-install ty-context skill update [--target .agents/skills] [--dry-run]
+```
+
+默认安装到 `<harness-root>/skills`，已存在同名目录默认拒绝覆盖（需显式 `--overwrite`）。已安装的 Skill 归项目所有，`init`、`sync`、`upgrade` 均不会自动安装或覆盖它们。项目专属路径、工具链与定制约束统一放在 `<skill>/local/`（如 `local/adapter.md`）：执行 `ty-context skill update`（仅刷新已安装的内置 Skill）或 `skill install --overwrite` 时，会更新上游文件并严格保留 `<skill>/local/**` 原样不动。
+
+## 维护、校验与预算告警
+
+```sh
+npx --no-install ty-context context create --path project_context/payments.md --role domain
+npx --no-install ty-context context register --path project_context/payments.md --role domain --summary "支付边界" --owns "src/payments/**" [--apply]
+npx --no-install ty-context context move --from project_context/payments.md --to project_context/billing.md [--apply]
+npx --no-install ty-context context transaction status|complete|rollback
 npx --no-install ty-context sync
 npx --no-install ty-context validate-context
-npx --no-install ty-context doctor
+npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>]
 ```
 
-sync 只更新托管启动块，保留周围用户内容，不静默迁移旧 schema。校验检查 manifest、已登记与直接默认路径、重复标识、安全路径和明确声明的本地依赖，例如：
+- `create` 生成未登记 TODO 草稿；`register` / `move` 默认预览，`--apply` 经 CAS 与可恢复事务（`context-mutation-journal-v3`，恢复兼容 `context-mutation-journal-v2`，无法识别的 `pre-v2` 记录需用匹配版本人工恢复）落盘，无 `--force` 绕过。
+- `sync` 仅刷新 `AGENTS.md` 托管块，保留用户正文，不静默迁移旧 schema。
+- `validate-context` 检查 manifest、路径与 `owns` 安全、Unicode/大小写冲突、front-matter 一致性以及 `<!-- ty-context-controlling-source ... -->` 本地 UTF-8 依赖。
+- `doctor` 提供默认上下文软预算提醒（默认单文件 **6 KB**、总默认集 **16 KB** 及估算 Token），并报告 `AGENTS.override.md`、`GEMINI.md` 并存及 `AGENTS.md` 超过 24,000 字节等可观察条件。
 
-```html
-<!-- ty-context-controlling-source domain="technical" path="docs/api.md" -->
-```
-
-普通正文、Markdown 链接、历史示例、远端链接和未声明的待生成产物不自动成为阻断条件。不会执行生成器或联网检查。校验通过不等于事实真实、完整或产品正确；产品质量仍由项目测试与实际观察验证。
-
-## 一次性迁移
+## Schema-4 升级与源码验证
 
 ```sh
 npx --no-install ty-context upgrade --check
-# 停止相关旧宿主会话后执行：
 npx --no-install ty-context upgrade --sessions-stopped
 ```
 
-自动退役支持固定的 schema 4 / 包 0.11.0 基准。旧 Context journal 未完成或不可读时，先阻止退役；用明确兼容的 **0.11.0** 恢复入口完成或回滚，不能用 `@latest`。如旧绑定冲突，先合法结束或 abandon，不要求旧 Final Gate，不直接删锁。
+自动升级支持固定 schema-4（`0.11.0`）基准，未决旧事务须先用兼容的 `0.11.0` CLI 收尾。临时导出见 `ty-context export-context --help`。
 
-迁移保持默认正文的归一化路径集合完全一致。备份保存在 `tmp/ty-context/upgrade-backups`，未完成切换有显式记录，普通 sync 会拒绝。重新执行升级可继续；跨文件替换不宣称物理原子性。
-
-只移除内容精确匹配的旧托管资产，保留混合 Hook/Makefile 用户部分，只解除目标 worktree 的记录和 marker。修改过的旧执行指令需要先协调。历史资料不执行、不强制转换。
-
-软件资产成功与项目信息审阅分开报告。明确仍在用、依赖已退役解析器的资源，需要先提取独有要求、采用决定和位置并保留出处，或换成直接可读来源；不能重新生成设计或猜测原有决定。普通 Markdown、直接 JSON/YAML 值继续可读，没有通用旧编译器或任意结构化 ID 适配。构建脚本仍调用退役命令时，先替换依赖并验证派生产物。有限检查之外的当前任务、选定资源和构建入口仍需按实际引用审阅，历史提到 Final Gate 不自动阻止整个项目。
-
-Long-Task、DSA/DRA、角色流程、设计证明、观察器、排名路由及行数门槛退出。旧命令明确失败，不伪装成语义缩减后的成功。新版不能追溯修复旧二进制；某些旧命令可能先修改 profile 再拒绝 schema 5，旧版无参数 init 还可能在检查 schema 前重选根目录并重新安装旧启动资产；指定同一根目录的旧 sync/init 才会拒绝 schema 5。新写入口拒绝这种混用安装/配置。迁移后开新宿主会话，避免已加载的旧指令继续影响工作。
-
-短契约要求理解输入、尊重授权与项目约束、自主实施、直接设计迭代、实际验证、修复问题、按需维护事实和如实交付；不附加固定表格、流程阶段或 Gate。
-
-## 可选设计资源 Skill 与 Antigravity（AGY）接入
-
-包内随附可选的 `assets/skills/design-resource/`（含 `SKILL.md`、`references/stitch.md`、`references/adoption.md`、`agents/openai.yaml`），用于在需要时通过 Stitch 创建或修订设计资源并按范围采用；普通实现修复无需调用该 Skill。`init`、`sync`、`upgrade` 均不会自动安装或覆盖项目级 Skill。
-
-- **Antigravity（AGY）**：原生读取根目录 `AGENTS.md`，同时兼容默认的 `.agent/` 与主路径 `.agents/`（可通过 `--harness-folder .agents` 显式选用）。如需启用可选 Skill，可将整个 `assets/skills/design-resource/` 复制到 `.agents/skills/design-resource/`，或在现有项目 Skill 中引用已安装的包路径；既有 `.codex/skills` 也可通过 `.agents/skills.json` 声明桥接。`agents/openai.yaml` 仅为支持该元数据的宿主提供提示，Antigravity 需通过 `mcp_config.json`、插件或 MCP 路由单独配置 MCP 连接。
-
-## 源码开发
-
-临时导出入口见 `ty-context export-context --help`。source-pack 只更新登记在自身清单中且未被修改的生成文件；保留未登记的用户文件和历史目录，拒绝覆盖已编辑的生成内容。导出集合不是跨文件原子事务，也不成为长期 Context 或产品验证证据。
-
-构建使用普通 TypeScript，测试覆盖保留能力、真实旧版本事务恢复和实际 tarball 消费。canonical 位于 `.agents/ty-context-managed`，通过 source mappings 同步到包。打包前清理旧 dist，避免退役模块残留。测试只能证明其检查范围和入口文本分发，不能证明模型遵循程度或未经测量的提速。
+源码验证：`npm ci`、`npm run build --workspace project-tiny-context-harness`、`npm test`、`node packages/ty-context/dist/cli.js package sync-source`、`node packages/ty-context/dist/cli.js package check-source`。

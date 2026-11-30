@@ -4,7 +4,7 @@ import { listFiles } from "./fs.js";
 export const CONTEXT_MANIFEST_PATH = "project_context/context.toml";
 
 export function defaultContextManifestTemplate(): string {
-  return '# Tiny Context routing. global.md is always read.\n# Add optional [[areas]] or [[context]] nodes only when useful.\n# read_policy = "default" traverses default_children; default_files selects files only.\n';
+  return '# Tiny Context routing. global.md is always read.\n# Add optional [[areas]] or [[context]] entries with summary/owns for progressive discovery.\n# read_policy = "default" traverses default_children; default_files selects files only.\n';
 }
 
 export async function contextManifestFromExistingAreas(
@@ -20,7 +20,7 @@ export async function contextManifestFromExistingAreas(
   }
 
   const lines = [
-    "# Schema v4 Minimal Context graph manifest.",
+    "# Tiny Context manifest.",
     "# Auto-created by upgrade from existing project_context/areas/**/*.md files.",
     "# Review deep or non-area context and move it to explicit [[context]] role entries",
     "# such as subdomain, contract, foundation, verification, deployment, archive,",

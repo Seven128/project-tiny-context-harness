@@ -103,21 +103,48 @@ export async function runSchema5Retirement(
         RETIREMENT_PENDING,
         canonicalJson(journal),
       );
-    for (const change of journal.files) {
-      await reconcileUnrecordedTemporary(repository, change);
-      await save();
-      let disposition = await mutationChangeDisposition(repository, change);
+
+    // Phase 1: reconcile any unrecorded temporaries, verify dispositions, and stage
+    // all pending temporaries before writing the journal once (instead of 2x per file).
+    let journalDirty = false;
+    const toPublish: MutationFileChange[] = [];
+    const needStaging: MutationFileChange[] = [];
+    const reconciledFlags = await mapBounded(journal.files, 8, (change) =>
+      reconcileUnrecordedTemporary(repository, change),
+    );
+    if (reconciledFlags.some(Boolean)) journalDirty = true;
+
+    const dispositions = await mapBounded(journal.files, 8, (change) =>
+      mutationChangeDisposition(repository, change),
+    );
+    for (let index = 0; index < journal.files.length; index += 1) {
+      const change = journal.files[index];
+      const disposition = dispositions[index];
       if (disposition === "conflict")
         throw new Error(
           `upgrade_conflict:${change.path}; preserve the changed file and consult backup ${journal.id}`,
         );
       if (disposition !== "after") {
+        toPublish.push(change);
+        if (!change.temporary_state) needStaging.push(change);
+      } else if (!change.published_after) {
+        toPublish.push(change);
+      }
+    }
+
+    if (needStaging.length > 0) {
+      const uniqueParents = [
+        ...new Set(needStaging.map((change) => path.posix.dirname(change.path))),
+      ];
+      for (const parentDir of uniqueParents) {
         await ensureSafeRepositoryDirectory(
           repository,
-          path.posix.dirname(change.path),
+          parentDir,
           "upgrade_file_parent",
         );
-        if (!change.temporary_state) {
+      }
+      if (options.checkpoint) {
+        for (const change of needStaging) {
           change.temporary_state = change.after.exists
             ? await stageMutationTemporary(repository, change)
             : await prepareMutationTemporaryForRecovery(
@@ -126,44 +153,71 @@ export async function runSchema5Retirement(
                 "after",
               );
           await save();
+          await options.checkpoint(`staged:${change.path}`);
         }
-        await options.checkpoint?.(`staged:${change.path}`);
-        change.published_after = await applyMutationChangeForward(
-          repository,
-          change,
-        );
-        await options.checkpoint?.(`published:${change.path}`);
-        await save();
-      } else if (!change.published_after) {
-        change.published_after = await applyMutationChangeForward(
-          repository,
-          change,
-        );
-        await save();
+        journalDirty = false;
+      } else {
+        await mapBounded(needStaging, 8, async (change) => {
+          change.temporary_state = change.after.exists
+            ? await stageMutationTemporary(repository, change)
+            : await prepareMutationTemporaryForRecovery(
+                repository,
+                change,
+                "after",
+              );
+        });
+        journalDirty = true;
       }
     }
+    if (journalDirty) {
+      await save();
+      journalDirty = false;
+    }
+
+    // Phase 2: publish in exact planned order (AGENTS.md last). Every change's
+    // temporary_state is already persisted in RETIREMENT_PENDING so crash recovery
+    // identifies completed writes/deletes via ownedTemporaryTransition.
+    for (const change of toPublish) {
+      change.published_after = await applyMutationChangeForward(
+        repository,
+        change,
+      );
+      if (options.checkpoint) {
+        await save();
+        await options.checkpoint(`published:${change.path}`);
+      } else {
+        journalDirty = true;
+      }
+    }
+    if (journalDirty) {
+      await save();
+    }
+
+    const catalog = await loadContextCatalog(repository);
     const validation = await runValidator(repository, "validate-context");
     if (validation.errors.length)
       throw new Error(
         `upgrade_validation_failed:${validation.errors.join("; ")}`,
       );
-    const actual = [
-      ...(await loadContextCatalog(repository)).default_footprint.keys(),
-    ].sort();
+    const actual = [...catalog.default_footprint.keys()].sort();
     if (JSON.stringify(actual) !== JSON.stringify(journal.defaults))
       throw new Error(
         "upgrade_default_set_changed; restore or reconcile using the retained backup",
       );
-    for (const change of journal.files) {
-      if ((await mutationChangeDisposition(repository, change)) !== "after")
+    const finalDispositions = await mapBounded(journal.files, 8, (change) =>
+      mutationChangeDisposition(repository, change),
+    );
+    for (let index = 0; index < journal.files.length; index += 1) {
+      if (finalDispositions[index] !== "after")
         throw new Error(
-          `upgrade_final_file_changed:${change.path}; preserve pending recovery and the original backup`,
+          `upgrade_final_file_changed:${journal.files[index].path}; preserve pending recovery and the original backup`,
         );
     }
     await retireOwnBinding(repository, journal.binding);
     await options.checkpoint?.("binding_retired");
-    for (const change of journal.files)
-      await cleanupMutationTemporary(repository, change);
+    await mapBounded(journal.files, 8, (change) =>
+      cleanupMutationTemporary(repository, change),
+    );
     const pending = await captureMutationFileState(
       repository,
       RETIREMENT_PENDING,
@@ -301,14 +355,14 @@ function createJournal(
 async function reconcileUnrecordedTemporary(
   repository: string,
   file: MutationFileChange,
-): Promise<void> {
-  if (file.temporary_state) return;
+): Promise<boolean> {
+  if (file.temporary_state) return false;
   const temporary = await captureMutationFileState(
     repository,
     file.temporary_path!,
     { allow_hardlinks: true },
   );
-  if (!temporary.exists) return;
+  if (!temporary.exists) return false;
   const current = await captureMutationFileState(repository, file.path, {
     allow_hardlinks: true,
   });
@@ -324,7 +378,7 @@ async function reconcileUnrecordedTemporary(
       side: "after",
       state: mutationRecordedFileState(temporary),
     };
-    return;
+    return true;
   }
   if (
     !file.after.exists &&
@@ -341,9 +395,29 @@ async function reconcileUnrecordedTemporary(
       side: "before",
       state: mutationRecordedFileState(temporary),
     };
-    return;
+    return true;
   }
   throw new Error(
     `upgrade_temporary_conflict:${file.temporary_path}; do not delete or overwrite an unrecognized recovery file`,
   );
+}
+
+async function mapBounded<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const runWorker = async (): Promise<void> => {
+    while (next < items.length) {
+      const current = next;
+      next += 1;
+      results[current] = await worker(items[current], current);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => runWorker()),
+  );
+  return results;
 }

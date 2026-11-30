@@ -28,20 +28,21 @@ export async function analyzeContextMarkdownCatalog(input: {
   long_line_threshold: number;
   file_overrides?: ReadonlyMap<string, Uint8Array | null>;
 }): Promise<ContextMarkdownCatalogAnalysis> {
-  const files: ContextMarkdownFileAnalysis[] = [];
   const catalogFiles = new Map(input.files.map((file) => [file.path, file]));
-  for (const file of [...input.files].sort((left, right) =>
+  const sortedFiles = [...input.files].sort((left, right) =>
     compareUtf8Paths(left.path, right.path),
-  ))
-    files.push(
-      await analyzeContextMarkdownFile({
+  );
+  const files = await Promise.all(
+    sortedFiles.map((file) =>
+      analyzeContextMarkdownFile({
         project_root: input.project_root,
         file,
         catalog_files: catalogFiles,
         long_line_threshold: input.long_line_threshold,
         file_overrides: input.file_overrides,
       }),
-    );
+    ),
+  );
   const declarations = files.flatMap((file) => file.declarations);
   const controllingSources = files.flatMap((file) => file.controlling_sources);
   return {

@@ -178,9 +178,12 @@ export async function validateCatalogManifest(
     ) {
       addWarning(
         "manifest_read_policy_legacy",
-        `project_context/context.toml line ${context.line} uses legacy read_policy ${context.read_policy}; Schema v4 preserves its current selection behavior and migration must be explicit`,
+        `project_context/context.toml line ${context.line} uses legacy read_policy ${context.read_policy}; Tiny Context preserves its current selection behavior and migration must be explicit`,
         { path: relative, line: context.line },
       );
+    }
+    for (const pattern of context.owns ?? []) {
+      validateOwnPattern(pattern, context.line, relative, addError);
     }
     const role = normalizeContextRole(context.role);
     if (!role) {
@@ -231,7 +234,7 @@ export async function validateCatalogManifest(
       ) {
         addWarning(
           "manifest_never_default_child_conflict",
-          `project_context/context.toml line ${context.line} default_children selects ${normalizedChild} even though its current read_policy is never-default; Schema v4 preserves this behavior and a future migration must remove the edge or change the policy explicitly`,
+          `project_context/context.toml line ${context.line} default_children selects ${normalizedChild} even though its current read_policy is never-default; Tiny Context preserves this behavior and a future migration must remove the edge or change the policy explicitly`,
           { path: normalizedChild, line: context.line },
         );
       }
@@ -244,6 +247,36 @@ export async function validateCatalogManifest(
     read_policies_by_path: readPoliciesByPath,
     diagnostics,
   };
+}
+
+function validateOwnPattern(
+  rawPattern: string,
+  line: number,
+  contextPath: string,
+  addError: CatalogPathErrorReporter,
+): void {
+  const normalized = rawPattern.trim().replaceAll("\\", "/");
+  if (
+    !normalized ||
+    normalized.includes("\0") ||
+    normalized.startsWith("/") ||
+    /^[A-Za-z]:/u.test(normalized)
+  ) {
+    addError(
+      "manifest_owns_path_invalid",
+      `project_context/context.toml line ${line} owns pattern must be relative to the repository root: ${rawPattern}`,
+      { path: contextPath, line },
+    );
+    return;
+  }
+  const segments = normalized.split("/");
+  if (segments.some((segment) => segment === "..")) {
+    addError(
+      "manifest_owns_path_escape",
+      `project_context/context.toml line ${line} owns pattern must not contain '..': ${rawPattern}`,
+      { path: contextPath, line },
+    );
+  }
 }
 
 function reportRegisteredPathCollision(

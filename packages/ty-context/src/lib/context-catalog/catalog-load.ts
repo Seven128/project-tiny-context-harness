@@ -253,6 +253,7 @@ function projectAreas(areas: ContextCatalog["areas"]): ContextCatalog["areas"] {
       id: area.id.normalize("NFC"),
       root: normalizeContextPath(area.root),
       context: normalizeContextPath(area.context),
+      summary: area.summary?.normalize("NFC"),
       forbidden_runtime_dependencies: [...area.forbidden_runtime_dependencies]
         .map((entry) => entry.normalize("NFC"))
         .sort(compareUtf8Paths),
@@ -279,6 +280,7 @@ function projectRegisteredContexts(
             id: entry.area.id.normalize("NFC"),
             root: normalizeContextPath(entry.area.root),
             context: normalizeContextPath(entry.area.context),
+            summary: entry.area.summary?.normalize("NFC"),
             forbidden_runtime_dependencies: [
               ...entry.area.forbidden_runtime_dependencies,
             ]
@@ -290,6 +292,10 @@ function projectRegisteredContexts(
         ? {
             ...entry.context,
             path: normalizeContextPath(entry.context.path),
+            summary: entry.context.summary?.normalize("NFC"),
+            owns: [...(entry.context.owns ?? [])]
+              .map((value) => normalizeContextPath(value))
+              .sort(compareUtf8Paths),
             triggers: [...entry.context.triggers]
               .map((value) => value.normalize("NFC"))
               .sort(compareUtf8Paths),

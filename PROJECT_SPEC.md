@@ -8,11 +8,13 @@ For the underlying design philosophy, trade-offs, retired-mechanism lessons and 
 
 Keep difficult-to-recover goals, non-goals, responsibilities, dependency and lifecycle boundaries, user decisions, rationale, operational entrypoints and references. Code owns exact implementation. Existing design sources remain useful without a formal adoption state machine. No task ledger, fixed headings or claims of fact correctness from structural validation.
 
-Default reading starts with global.md and project-declared selections. Catalog owns selection and diagnostics; direct file reading works without CLI/network installation. Areas and workspace organization remain optional and sparse. Relevant dependencies expand reading, never authorization to edit.
+Default reading starts with global.md and project-declared selections. Catalog owns selection, progressive L1 indexing (`summary` and `owns` path patterns via `context list --index` and `context for`) and diagnostics; direct file reading works without CLI/network installation. Areas and workspace organization remain optional and sparse. Relevant dependencies expand reading, never authorization to edit.
 
-## Development contract
+## Development contract and optional skills
 
-Understand real inputs, respect authorization and project constraints, implement through appropriate existing owners, inspect actual results, test in proportion to risk and project requirements, repair failures, refresh affected evidence after changes, maintain changed durable facts and report results honestly. No mandatory plans, design handoffs, model checkpoints, delegation or intermediate reports.
+The always-on startup block in `AGENTS.md` stays ultra-compact (~2 KB / ~500 tokens): progressive Context discovery, first-principles & evidence-calibrated judgment, authorization/honesty boundaries, and single-owner durable memory maintenance. No mandatory plans, design handoffs, model checkpoints, delegation or machine Gates are imposed.
+
+Projects that want structured, reusable engineering procedures can opt in to 5 progressive workflow Skills shipped in the package (`solution-research`, `design-resource`, `durable-goal`, `handoff`, `development-execution`) via `ty-context skill list`, `ty-context skill install`, and `ty-context skill update`. Installed skills remain project-owned and are never auto-installed or overwritten by `init`, `sync`, or `upgrade`; each skill reserves a project-owned `local/` adapter slot (`<skill>/local/**`) that upstream updates strictly preserve untouched.
 
 ## Maintenance and migration
 

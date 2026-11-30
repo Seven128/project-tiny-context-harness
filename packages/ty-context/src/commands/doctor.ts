@@ -5,6 +5,7 @@ interface DoctorCommandOptions {
   strict: boolean;
   help: boolean;
   context_file_soft_budget_bytes: number;
+  context_total_soft_budget_bytes: number;
 }
 
 export async function doctor(args: string[] = []): Promise<void> {
@@ -37,6 +38,8 @@ function parseDoctorArgs(args: string[]): DoctorCommandOptions {
     help: false,
     context_file_soft_budget_bytes:
       CONTEXT_DOCTOR_DEFAULTS.context_file_soft_budget_bytes,
+    context_total_soft_budget_bytes:
+      CONTEXT_DOCTOR_DEFAULTS.context_total_soft_budget_bytes,
   };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
@@ -45,6 +48,10 @@ function parseDoctorArgs(args: string[]): DoctorCommandOptions {
     else if (argument === "--context-file-soft-budget")
       index = readPositiveInteger(args, index, argument, (value) => {
         options.context_file_soft_budget_bytes = value;
+      });
+    else if (argument === "--context-total-soft-budget")
+      index = readPositiveInteger(args, index, argument, (value) => {
+        options.context_total_soft_budget_bytes = value;
       });
     else throw new Error(`unknown doctor argument: ${argument}`);
   }
@@ -67,5 +74,5 @@ function readPositiveInteger(
 }
 
 function doctorHelp(): string {
-  return "ty-context doctor [--strict] [--context-file-soft-budget <bytes>]\nChecks installation, structural Context, default body sizes and observable root startup overrides. Size findings are advisory unless --strict is selected; this does not verify factual or product correctness.";
+  return "ty-context doctor [--strict] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>]\nChecks installation, structural Context, default body sizes and observable root startup overrides. Size findings are advisory unless --strict is selected; this does not verify factual or product correctness.";
 }

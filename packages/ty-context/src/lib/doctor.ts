@@ -2,6 +2,7 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { rawSchemaVersion, unsupportedSchemaMessage } from "./schema-guard.js";
 import { inspectDefaultContextFootprint } from "./context-default-footprint.js";
+import { estimateTokens } from "./context-catalog/catalog-index.js";
 import { runValidator } from "./validators.js";
 import { pathExists } from "./fs.js";
 import {
@@ -37,21 +38,24 @@ export async function runDoctor(
     report.errors.push(...validation.errors);
     report.warnings.push(...(validation.warnings ?? []));
     const footprint = await inspectDefaultContextFootprint(repository);
+    const fileSoftBudget =
+      options.context_file_soft_budget_bytes ??
+      CONTEXT_DOCTOR_DEFAULTS.context_file_soft_budget_bytes;
+    const totalSoftBudget =
+      options.context_total_soft_budget_bytes ??
+      CONTEXT_DOCTOR_DEFAULTS.context_total_soft_budget_bytes;
     report.info.push(
-      "Default body files: " +
-        footprint.files.length +
-        "; bytes: " +
-        footprint.total_bytes,
+      `Default body files: ${footprint.files.length}; bytes: ${footprint.total_bytes} (~${estimateTokens(footprint.total_bytes)} est. tokens)`,
     );
     for (const file of footprint.files)
-      if (
-        file.bytes >
-        (options.context_file_soft_budget_bytes ??
-          CONTEXT_DOCTOR_DEFAULTS.context_file_soft_budget_bytes)
-      )
+      if (file.bytes > fileSoftBudget)
         report.warnings.push(
-          "Review long default Context when useful: " + file.path,
+          `Review long default Context when useful: ${file.path} (${file.bytes} bytes > ${fileSoftBudget} byte soft budget)`,
         );
+    if (footprint.total_bytes > totalSoftBudget)
+      report.warnings.push(
+        `Review total default Context size when useful: ${footprint.total_bytes} bytes (~${estimateTokens(footprint.total_bytes)} est. tokens > ${totalSoftBudget} byte soft budget)`,
+      );
     for (const group of footprint.duplicate_groups)
       report.warnings.push("Identical default files: " + group.join(", "));
   } catch (error) {

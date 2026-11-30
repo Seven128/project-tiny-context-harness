@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {cp,mkdtemp,mkdir,readFile,readdir,rm,writeFile} from "node:fs/promises";
+import {mkdtemp,mkdir,readFile,readdir,rm,writeFile} from "node:fs/promises";
 import {createRequire} from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -9,7 +9,40 @@ import test from "node:test";
 
 const repository=fileURLToPath(new URL("../..",import.meta.url));
 const npmCli=process.env.npm_execpath ?? path.join(path.dirname(process.execPath),"node_modules/npm/bin/npm-cli.js");
-const designSkillFiles=["SKILL.md","agents/openai.yaml","references/adoption.md","references/stitch.md"];
+const packagedSkillTrees={
+  "design-resource":[
+    "SKILL.md",
+    "agents/openai.yaml",
+    "references/adoption.md",
+    "references/design-method.md",
+    "references/design-reasoning.md",
+    "references/motion.md",
+    "references/patterns.md",
+    "references/stitch.md",
+    "references/visual-language.md",
+  ],
+  "development-execution":[
+    "SKILL.md",
+    "references/engineering-boundaries.md",
+    "references/runtime-verification.md",
+  ],
+  "durable-goal":[
+    "SKILL.md",
+    "references/technical-implementation.md",
+  ],
+  "handoff":[
+    "SKILL.md",
+    "references/host-modes.md",
+  ],
+  "solution-research":[
+    "SKILL.md",
+    "references/full-cost-framework.md",
+  ],
+};
+const allPackagedSkillFiles=Object.entries(packagedSkillTrees)
+  .flatMap(([skill,relFiles])=>relFiles.map(file=>`${skill}/${file}`))
+  .sort();
+
 function run(cwd,args) {
   const result=spawnSync(process.execPath,args,{cwd,encoding:"utf8",windowsHide:true});
   assert.equal(result.status,0,`${args.join(" ")}\n${result.stdout}\n${result.stderr}`);
@@ -24,7 +57,7 @@ async function files(root,relative="") {
   return result.sort();
 }
 
-test("actual tarball supports optional design resources, minimal init and real schema4 upgrade without retired runtime",async(t)=>{
+test("actual tarball supports 5 optional skills, minimal init, skill install, L1 discovery and real schema4 upgrade",async(t)=>{
   const baseline=process.env.TY_CONTEXT_SCHEMA4_ROOT;
   assert.ok(baseline,"The package suite must prepare the pinned schema4 baseline");
   const root=await mkdtemp(path.join(os.tmpdir(),"tiny-tarball-"));
@@ -44,21 +77,21 @@ test("actual tarball supports optional design resources, minimal init and real s
   assert.ok(entries.includes("dist/cli.js"));assert.ok(entries.includes("assets/agents/AGENTS_CORE.md"));
   assert.ok(entries.includes("migrations/schema-4-owned-assets.json"));
   assert.deepEqual(entries.filter(file=>file.startsWith("assets/skills/")).sort(),
-    designSkillFiles.map(file=>`assets/skills/design-resource/${file}`));
+    allPackagedSkillFiles.map(file=>`assets/skills/${file}`));
   assert.ok(!entries.some(file=>/^(?:dist\/.*(?:long-task|design-resource|design-authority|symbolic)|assets\/(?:runtime|templates))/.test(file)));
-  run(root,[npmCli,"install","--ignore-scripts","--no-audit","--no-fund",tarball]);
+  run(root,[npmCli,"install","--ignore-scripts","--no-audit","--no-fund","--prefer-offline",tarball]);
   const installed=path.join(root,"node_modules/project-tiny-context-harness"),cli=path.join(installed,"dist/cli.js");
-  const packagedSkill=path.join(installed,"assets/skills/design-resource");
-  const canonicalSkill=path.join(repository,".agents/ty-context-managed/skills/design-resource");
-  assert.deepEqual(await files(path.join(installed,"assets/skills")),designSkillFiles.map(file=>`design-resource/${file}`));
-  assert.deepEqual(await files(canonicalSkill),designSkillFiles);
-  for(const file of designSkillFiles) {
+  const packagedSkillsRoot=path.join(installed,"assets/skills");
+  const canonicalSkillsRoot=path.join(repository,".agents/ty-context-managed/skills");
+  assert.deepEqual(await files(packagedSkillsRoot),allPackagedSkillFiles);
+  assert.deepEqual(await files(canonicalSkillsRoot),allPackagedSkillFiles);
+  for(const file of allPackagedSkillFiles) {
     // Source parity permits CRLF normalization; preserve every other byte here.
-    const expected=(await readFile(path.join(canonicalSkill,file),"utf8")).replace(/\r\n/g,"\n");
-    assert.equal((await readFile(path.join(packagedSkill,file),"utf8")).replace(/\r\n/g,"\n"),expected,file);
+    const expected=(await readFile(path.join(canonicalSkillsRoot,file),"utf8")).replace(/\r\n/g,"\n");
+    assert.equal((await readFile(path.join(packagedSkillsRoot,file),"utf8")).replace(/\r\n/g,"\n"),expected,file);
   }
   const {parse:parseYaml}=createRequire(path.join(installed,"package.json"))("yaml");
-  const skillMetadata=parseYaml(await readFile(path.join(packagedSkill,"agents/openai.yaml"),"utf8"));
+  const skillMetadata=parseYaml(await readFile(path.join(packagedSkillsRoot,"design-resource/agents/openai.yaml"),"utf8"));
   assert.deepEqual(skillMetadata.dependencies.tools.map(({type,value,transport,url})=>({type,value,transport,url})),[
     {type:"mcp",value:"stitch",transport:"streamable_http",url:"https://stitch.googleapis.com/mcp"},
   ]);
@@ -74,28 +107,53 @@ test("actual tarball supports optional design resources, minimal init and real s
   const defaults=JSON.parse(run(fresh,[cli,"context","list","--default","--json"]));
   assert.equal(defaults.complete,true);
   assert.deepEqual(defaults.files.map(file=>file.path),["project_context/global.md"]);
+  const index=JSON.parse(run(fresh,[cli,"context","list","--index","--json"]));
+  assert.equal(index.complete,true);
+  assert.equal(index.default_count,1);
+  assert.deepEqual(index.entries.map(entry=>entry.path),["project_context/global.md"]);
+  const lookup=JSON.parse(run(fresh,[cli,"context","for","project_context/global.md","--json"]));
+  assert.equal(lookup.complete,true);
+  assert.deepEqual(lookup.matches.map(match=>match.entry.path),["project_context/global.md"]);
   run(fresh,[cli,"validate-context"]);
   for(const command of ["long-task","design-resource","design-authority"]) {
     const retired=spawnSync(process.execPath,[cli,command,"help"],{cwd:fresh,encoding:"utf8",windowsHide:true});
     assert.notEqual(retired.status,0);
     assert.match(retired.stderr,/retired in schema 5/);
   }
-  const localSkill=path.join(fresh,".agents/skills/design-resource");
-  await mkdir(path.dirname(localSkill),{recursive:true});
-  await cp(packagedSkill,localSkill,{recursive:true});
-  assert.deepEqual(await files(localSkill),designSkillFiles);
-  const localEdits=new Map();
-  for(const file of designSkillFiles) {
-    const copied=await readFile(path.join(localSkill,file));
-    assert.deepEqual(copied,await readFile(path.join(packagedSkill,file)),file);
-    const edited=Buffer.concat([copied,Buffer.from("\nProject-local resource guidance.\n")]);
-    await writeFile(path.join(localSkill,file),edited);
-    localEdits.set(file,edited);
-  }
+  const listed=JSON.parse(run(fresh,[cli,"skill","list","--target",".agents/skills","--json"]));
+  assert.deepEqual(listed.skills.map(s=>s.name),Object.keys(packagedSkillTrees).sort());
+  run(fresh,[cli,"skill","install","--all","--target",".agents/skills"]);
+  const localSkillsRoot=path.join(fresh,".agents/skills");
+  assert.deepEqual(await files(localSkillsRoot),allPackagedSkillFiles);
+  const editedPath=path.join(localSkillsRoot,"design-resource/SKILL.md");
+  const editedBytes=Buffer.concat([await readFile(editedPath),Buffer.from("\nProject-local edit.\n")]);
+  await writeFile(editedPath,editedBytes);
+  const collision=spawnSync(process.execPath,[cli,"skill","install","design-resource","--target",".agents/skills"],{cwd:fresh,encoding:"utf8",windowsHide:true});
+  assert.notEqual(collision.status,0);
+  assert.match(collision.stderr,/skill_already_exists/);
+  const localAdapterPath=path.join(localSkillsRoot,"design-resource/local/adapter.md");
+  const localNestedPath=path.join(localSkillsRoot,"design-resource/local/nested/rules.md");
+  const staleUpstreamPath=path.join(localSkillsRoot,"design-resource/stale.md");
+  const unrelatedSkillPath=path.join(localSkillsRoot,"project-only-skill/SKILL.md");
+  await mkdir(path.dirname(localNestedPath),{recursive:true});
+  await mkdir(path.dirname(unrelatedSkillPath),{recursive:true});
+  await writeFile(localAdapterPath,"# Project design adapter\n");
+  await writeFile(localNestedPath,"nested rule\n");
+  await writeFile(staleUpstreamPath,"stale\n");
+  await writeFile(unrelatedSkillPath,"# Project-only skill\n");
   const optedInFiles=await files(fresh);
   run(fresh,[cli,"sync"]);
   assert.deepEqual(await files(fresh),optedInFiles);
-  for(const [file,edited] of localEdits)assert.deepEqual(await readFile(path.join(localSkill,file)),edited,file);
+  assert.deepEqual(await readFile(editedPath),editedBytes);
+  const updateReport=JSON.parse(run(fresh,[cli,"skill","update","design-resource","--target",".agents/skills","--json"]));
+  assert.equal(updateReport.results.length,1);
+  assert.equal(updateReport.results[0].action,"updated");
+  assert.deepEqual(updateReport.results[0].preserved_local,["local/adapter.md","local/nested/rules.md"]);
+  assert.equal((await readFile(editedPath,"utf8")).replace(/\r\n/g,"\n"),(await readFile(path.join(packagedSkillsRoot,"design-resource/SKILL.md"),"utf8")).replace(/\r\n/g,"\n"));
+  await assert.rejects(readFile(staleUpstreamPath),{code:"ENOENT"});
+  assert.equal(await readFile(localAdapterPath,"utf8"),"# Project design adapter\n");
+  assert.equal(await readFile(localNestedPath,"utf8"),"nested rule\n");
+  assert.equal(await readFile(unrelatedSkillPath,"utf8"),"# Project-only skill\n");
   assert.equal(await readFile(path.join(fresh,"AGENTS.md"),"utf8"),startup);
   assert.deepEqual(JSON.parse(run(fresh,[cli,"context","list","--default","--json"])),defaults);
   run(fresh,[cli,"validate-context"]);

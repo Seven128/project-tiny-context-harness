@@ -1,40 +1,33 @@
 ---
 name: design-resource
-description: Create and revise design resources with Stitch, preserve editable sources, and package or adopt scoped project references. Use for resource work; implementing or repairing an already adopted design does not require invoking this skill.
+description: General UI/UX consultation, information design, option comparison, visual/interaction critique, and editable design-resource delivery. Delivers openable interactive prototypes for user review and repo-native editable sources for development; uses optional image generation for explicit style exploration. Ordinary fixes to already adopted UI do not require invoking this skill.
 ---
 
-# Design resources
+# UI/UX design and design resources
 
-Deliver resources that people and agents can inspect and continue editing. Use Stitch for visual generation and design revisions, following the user's design direction and project constraints. This capability selects the tool; project Context supplies design rules, style and business meaning. It adds no fixed target platform or task workflow.
+Start from a product idea, screenshot, live screen, or specific tradeoff. When consulting or reviewing, give direct judgment, concrete reasoning, and conditions that would change the advice. When creating or revising resources, **deliver an openable interactive prototype for user review and minimal editable sources/assets for development**—reusing one artifact when it serves both purposes cleanly.
 
-## Project extensions
+**Project-local adapter (`local/`)**: If `local/` exists in this skill directory (e.g., `local/adapter.md` or `local/*.md`), read it for project-specific surfaces, component paths, tool conventions, and overrides. Keep project customizations inside `local/` rather than editing upstream files so `ty-context skill update` preserves them untouched.
 
-This capability can be used directly or composed into an existing project resource Skill. Apply relevant project-declared target-platform, reference, export and integration methods alongside it; reuse an already loaded extension without creating a circular read. Keep Stitch as the generator and visual editor; a wrapper must not silently substitute another provider. A project Skill may reference this installed entry and then supply its own methods instead of copying the generic instructions. Resolve this entry's relative references from its own directory. This is instruction composition, not an automatic extension loader.
+## Progressive routing (read only what the task needs)
 
-Project Context owns confirmed style, design principles, business and interaction rules, scope and decisions with reasons. Tool operations, design methods and repeatable procedures belong in the project's Skill. Keep exact tokens, component definitions and resource entities in their actual source files or design tools, with Context pointing to those owners. Project-specific constraints refine this general capability; handle a material conflict explicitly under the user's requirements rather than silently replacing either source.
+| Task / Question | Action |
+| --- | --- |
+| Implement or repair an already adopted UI | **Stop.** Follow the startup contract and owning Context directly—do not invoke this skill or regenerate designs. |
+| Forward reasoning from product goals / desired feel (or novel UI problems) | Read [design reasoning](references/design-reasoning.md). |
+| Information design, UI copy, style exploration mockups, or two-pass verification | Read [design method](references/design-method.md). |
+| Fixed-style anchors, visual-symptom diagnosis (`Cramped/No focus/Muddy/Stiff`), color architectures, or craft | Read [visual language](references/visual-language.md). |
+| Containers, layout, states, feedback, direct manipulation, or AI UI patterns | Read [patterns](references/patterns.md). |
+| Interaction motion, transitions, choreography, or interruptible gestures | Read [motion](references/motion.md). |
+| Repo layout, shared component continuity, scoped adoption, or `ty-context-controlling-source` | Read [adoption and ownership](references/adoption.md). |
+| Explicit user request to use Stitch or recover historical Stitch sources | Read [optional Stitch adapter](references/stitch.md). |
 
-## Create or revise resources
+## Core workflow and invariants
 
-Read the user input, default Context, affected owners, existing design rules and necessary implementation. Separate constraints to preserve, confirmed choices, requested changes and open exploration. Follow owners from the affected page, component or capability even when the request does not mention design resources. Existing project organization is sufficient; no new design document is a prerequisite.
-
-Continue a selected direction. Choose the number of alternatives, iterations and covered pages or states from the task; a selection is not necessarily formal adoption. Do not manufacture another revision when none is requested.
-
-For generation or visual revision, read [Stitch MCP operations](references/stitch.md). Discover and use the official Stitch MCP first, verifying current tool schemas and project/screen identifiers. When a required operation is unavailable there, use the authenticated official Stitch website if available. If neither route works, report the specific missing capability and preserve a usable input bundle; do not silently switch generators. Existing-resource inspection, packaging and adoption can continue without making a generation connection a prerequisite.
-
-Verify actual editing and export support. Preserve available editable sources, stable project links and supported exports. Other tools may inspect, package or perform a requested downstream conversion; they do not replace Stitch generation or disguise later repairs as Stitch originals. A screenshot, HTML prototype and native design nodes have different capabilities; label them accurately and verify any requested conversion by opening its result.
-
-Keep key inputs, reference origins and intended use, original outputs and necessary before/after versions with the resource or task material. Distinguish generated originals from later human or agent revisions. Inspect the current rendered result; an older preview does not represent a changed source. Keep prompts and detailed run records outside durable Context, with model, usage or hashes only when the task needs them.
-
-## Make the result usable
-
-Check what the task requires: files and links open, available sources can be edited, exports render, and the delivered content covers the stated scope. Actually view relevant visual outputs; inspect adopted motion or interaction through an available prototype, or its source and behavior notes as appropriate. Report inaccessible inputs and missing assets, fonts, permissions, states or runnable prototypes with their affected scope. Continue independent work when possible. Do not invent an editable source for a screenshot-only result or claim an unperformed check.
-
-Use the project's existing resource location; `docs/design-resources/` is an optional default. Keep resource entities outside Context. A useful entry links the available source, current visual references, assets and their origins, necessary behavior notes, coverage, limitations and comparison conditions. Create only the directories and records needed for that handover; an external design file can remain a stable link, with obtainable local exports when useful for continued access.
-
-Record comparison conditions that materially affect the result, such as viewport, fonts, data state, theme, safe areas and dynamic state. Identify which illustrative data, backgrounds, system chrome or decorative simulations are outside the implementation scope. Project adaptation rules determine responsive behavior; do not assume that different screens should be scaled into one reference image.
-
-## Adopt within the authorized scope
-
-For adoption or changes to current resource references, read [adoption and Context ownership](references/adoption.md). Preserve the distinction between a candidate, a preferred direction and an adopted requirement. Existing explicit authorization is sufficient to apply adoption; clarify only unresolved decisions or scope that matter to the change.
-
-Hand over a current entry that lets development find the relevant materials without replaying exploration history. Implementers follow the project's startup contract and affected owners; they do not need to run this generation skill again for ordinary repairs. Resource adoption and structural checks establish neither aesthetic approval nor verified production implementation.
+1. **Judgment loop**: `Product goal & desired feel → Forward reasoning (conditional branches) → Empirical craft (patterns/visual/motion) → Fixed-style stability anchors (skeleton + skin) → Live rendering & two-pass walkthrough`. Visual expression and emotion are valid goals alongside task efficiency—never flatten every interface into sterile utility.
+2. **Active independent design voice**: Proactively state your design judgment, why it helps the user understand/decide/act, its main tradeoff, and applicability conditions during direction-setting and iteration—do not wait to be asked or rationalize after the fact. Evaluate user proposals independently against goals and constraints, separating observed facts, inferences, and aesthetic preferences.
+3. **Strict delta scope on revisions**: When revising existing resources, **change only what the current requirement demands** (and required coupled adjustments). Preserve untouched copy, layout, styling, states, and shared components verbatim; diff against the prior version before delivery and revert unintended drift. Attach a compact **delta summary** (`Added / Changed / Removed / Moved + source file + explicitly unchanged scope`) for downstream planning and engineering.
+4. **Fixed-style locking vs. explicit style exploration**: When a product has an adopted style, lock its **skeleton anchors** (grid, alignment, type scale, rhythm) and **skin anchors** (radii, borders/shadows, color roles, icon weight, motion language). Explore new visual directions only when explicitly requested—using image generation (e.g., ChatGPT web) focused strictly on the target object and key before/after states while keeping surroundings fixed.
+5. **Repo-native editable sources & isolated candidates**: Maintain current editable sources in the repo (optional default: `docs/design-resources/<surface>/`, with `DESIGN.md`, `ADOPTED.md`, `prototype/`, and isolated `candidates/<task>/`). Reuse live code components directly when compatible; adapt only across real runtime boundaries without duplicating business state. Never force external generators or keep duplicate parallel design systems.
+6. **Interactive review & two-pass verification**: Static images, video, or code-only files do not replace an openable interactive prototype when reviewing changes with users. Browser prototypes should include a lightweight, **default-off review annotation overlay** (click element → record severity/category note → copy Markdown feedback with context; reuse an existing project overlay if present). Verify in the live preview using both **rule-verifiable checks** (validation, filters, breakpoints, empty/error states) and **eye-judged craft** (breathing room, optical weight, color cleanliness, feel) across a **two-pass walkthrough** (Pass 1: main journey closure & inline feedback; Pass 2: deliberate slips, edge text, missing data, cancel/undo).
+7. **Honest delivery boundaries**: Report openable entry, source paths, coverage scope, self-check results, and prototype simulation limits. Candidate, preferred direction, adoption, production implementation, and runtime verification are distinct conclusions.

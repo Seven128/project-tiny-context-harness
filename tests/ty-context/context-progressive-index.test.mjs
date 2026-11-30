@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { loadContextCatalog } from "../../packages/ty-context/dist/lib/context-catalog/catalog-load.js";
+import {
+  buildContextIndex,
+  matchOwnPattern,
+  resolveContextForTargets,
+} from "../../packages/ty-context/dist/lib/context-catalog/catalog-index.js";
+import { inspectContext } from "../../packages/ty-context/dist/lib/context-inspect/context-inspect.js";
+import { registerContext } from "../../packages/ty-context/dist/lib/context-register/context-register.js";
+import { runValidator } from "../../packages/ty-context/dist/lib/validators.js";
+
+const repository = fileURLToPath(new URL("../..", import.meta.url));
+const cli = path.join(repository, "packages", "ty-context", "dist", "cli.js");
+
+async function createProgressiveProject(t) {
+  const root = await mkdtemp(path.join(os.tmpdir(), "tiny-progressive-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "project_context", "areas", "payments"), {
+    recursive: true,
+  });
+  await mkdir(path.join(root, "src", "payments", "recovery"), {
+    recursive: true,
+  });
+  await mkdir(path.join(root, "src", "auth"), { recursive: true });
+  await writeFile(
+    path.join(root, "project_context", "global.md"),
+    "# Global\n\nDurable project goals.\n",
+  );
+  await writeFile(
+    path.join(root, "project_context", "areas", "payments.md"),
+    "# Payments Area\n\nOwns billing and settlement.\n",
+  );
+  await writeFile(
+    path.join(root, "project_context", "areas", "payments", "recovery.md"),
+    "# Payment Recovery\n\nIdempotency and webhook retry rules.\n",
+  );
+  await writeFile(
+    path.join(root, "project_context", "areas", "payments", "unregistered.md"),
+    "# Unregistered Note\n",
+  );
+  await writeFile(
+    path.join(root, "project_context", "context.toml"),
+    `[[areas]]
+id = "payments"
+root = "src/payments"
+context = "project_context/areas/payments.md"
+kind = "service"
+default = false
+summary = "Payment lifecycle and provider boundaries"
+
+[[context]]
+path = "project_context/areas/payments/recovery.md"
+role = "domain"
+read_policy = "on-demand"
+summary = "Idempotency keys and webhook retry rules"
+owns = ["src/payments/recovery/**", "src/payments/webhook-*.ts"]
+triggers = ["payment recovery", "webhook retry"]
+`,
+  );
+  return root;
+}
+
+test("matchOwnPattern supports exact files, prefixes, globs and ancestor directory queries", () => {
+  assert.equal(matchOwnPattern("src/payments/**", "src/payments/recovery/job.ts"), true);
+  assert.equal(matchOwnPattern("src/payments/**", "src/payments"), true);
+  assert.equal(matchOwnPattern("src/payments/**", "src"), true);
+  assert.equal(matchOwnPattern("src/payments/webhook-*.ts", "src/payments/webhook-stripe.ts"), true);
+  assert.equal(matchOwnPattern("src/payments/webhook-*.ts", "src/payments/ledger.ts"), false);
+  assert.equal(matchOwnPattern("src/payments/recovery", "src/payments/recovery/a.ts"), true);
+  assert.equal(matchOwnPattern("src/payments/recovery", "src/payments/other/a.ts"), false);
+});
+
+test("context list --index outputs compact L1 map and reports defaults, on-demand and unregistered files", async (t) => {
+  const root = await createProgressiveProject(t);
+  const catalog = await loadContextCatalog(root);
+  const index = buildContextIndex(catalog);
+
+  assert.equal(index.complete, true);
+  assert.equal(index.default_count, 1);
+  assert.equal(index.total_count, 4);
+  const recovery = index.entries.find(
+    (entry) => entry.path === "project_context/areas/payments/recovery.md",
+  );
+  assert.equal(recovery?.summary, "Idempotency keys and webhook retry rules");
+  assert.deepEqual(recovery?.owns, [
+    "src/payments/recovery/**",
+    "src/payments/webhook-*.ts",
+  ]);
+  assert.ok((recovery?.est_tokens ?? 0) > 0);
+
+  const jsonCli = spawnSync(
+    process.execPath,
+    [cli, "context", "list", "--index", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(jsonCli.status, 0, jsonCli.stderr);
+  assert.equal(JSON.parse(jsonCli.stdout).total_count, 4);
+
+  const textCli = spawnSync(
+    process.execPath,
+    [cli, "context", "list", "--index"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(textCli.status, 0, textCli.stderr);
+  assert.match(textCli.stdout, /Default Context \(1 files,/);
+  assert.match(textCli.stdout, /On-demand Context \(2 files\):/);
+  assert.match(textCli.stdout, /Unregistered Context \(1 files\):/);
+  assert.match(textCli.stdout, /Idempotency keys and webhook retry rules/);
+});
+
+test("context for resolves specific owns before broader area roots and supports --query and --with-defaults", async (t) => {
+  const root = await createProgressiveProject(t);
+  const catalog = await loadContextCatalog(root);
+
+  const byPath = resolveContextForTargets(catalog, {
+    targets: ["src/payments/recovery/retry.ts"],
+  });
+  assert.equal(byPath.complete, true);
+  assert.deepEqual(
+    byPath.matches.map((match) => match.entry.path),
+    [
+      "project_context/areas/payments/recovery.md",
+      "project_context/areas/payments.md",
+    ],
+  );
+  assert.ok(byPath.matches[0].reasons.includes("owns:src/payments/recovery/**"));
+  assert.ok(byPath.matches[1].reasons.includes("area_root:src/payments"));
+
+  const withDefaults = resolveContextForTargets(catalog, {
+    targets: ["src/payments/webhook-adyen.ts"],
+    with_defaults: true,
+  });
+  assert.ok(
+    withDefaults.matches.some(
+      (match) => match.entry.path === "project_context/global.md" && match.in_default,
+    ),
+  );
+
+  const byQuery = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--query", "idempotency", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(byQuery.status, 0, byQuery.stderr);
+  const parsedQuery = JSON.parse(byQuery.stdout);
+  assert.deepEqual(
+    parsedQuery.matches.map((match) => match.entry.path),
+    ["project_context/areas/payments/recovery.md"],
+  );
+
+  const badTarget = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "../outside.ts"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(badTarget.status, 2);
+});
+
+test("owns path safety validation rejects parent traversal and absolute patterns", async (t) => {
+  const root = await createProgressiveProject(t);
+  await writeFile(
+    path.join(root, "project_context", "context.toml"),
+    `[[context]]
+path = "project_context/areas/payments/recovery.md"
+role = "domain"
+read_policy = "on-demand"
+owns = ["../escape/**", "/etc/passwd"]
+`,
+  );
+  const report = await runValidator(root, "validate-context");
+  const errors = report.errors.join("\n");
+  assert.match(errors, /owns pattern must not contain '\.\.'/);
+  assert.match(errors, /owns pattern must be relative/);
+
+  const cliIndex = spawnSync(
+    process.execPath,
+    [cli, "context", "list", "--index", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(cliIndex.status, 3);
+  assert.equal(JSON.parse(cliIndex.stdout).complete, false);
+});
+
+test("context register and context inspect preserve summary and owns losslessly", async (t) => {
+  const root = await createProgressiveProject(t);
+  const target = "project_context/areas/payments/unregistered.md";
+  const applied = await registerContext({
+    project_root: root,
+    context_path: target,
+    role: "contract",
+    read_policy: "on-demand",
+    summary: "Settlement reconciliation contract",
+    owns: ["src/payments/reconcile/**"],
+    apply: true,
+  });
+  assert.equal(applied.applied, true);
+  assert.match(applied.manifest.diff, /\+summary = "Settlement reconciliation contract"/);
+  assert.match(applied.manifest.diff, /\+owns = \["src\/payments\/reconcile\/\*\*"\]/);
+
+  const inspected = await inspectContext({
+    project_root: root,
+    context_path: target,
+  });
+  assert.equal(inspected.summary, "Settlement reconciliation contract");
+  assert.deepEqual(inspected.owns, ["src/payments/reconcile/**"]);
+});
+
+test("source repository dogfoods L1 index and path lookup cleanly", () => {
+  const res = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "packages/ty-context/src/lib/doctor.ts", "--json"],
+    { cwd: repository, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(res.status, 0, res.stderr);
+  const payload = JSON.parse(res.stdout);
+  assert.equal(payload.complete, true);
+  assert.equal(
+    payload.matches[0]?.entry.path,
+    "project_context/areas/harness-package/contracts/workflow-contract.md",
+  );
+});
