@@ -3,14 +3,17 @@ on:
   workflow_dispatch:
     inputs:
       expected_version:
-        description: Must match the package version.
+        description: Must match packages/ty-context/package.json version (e.g. 0.13.0).
         required: true
-        default: '0.12.1'
+        type: string
       dry_run:
         description: Prepare and test without publishing.
         required: true
         type: boolean
         default: true
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -30,7 +33,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run typecheck --workspace project-tiny-context-harness
       - run: node packages/ty-context/dist/cli.js package check-source
+      - run: node packages/ty-context/dist/cli.js validate-context
   publish:
     needs: verify
     runs-on: ubuntu-latest
@@ -46,11 +51,12 @@ jobs:
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org
+          cache: npm
       - run: npm ci
       - name: Check requested version
         env:
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-        run: node -e "if(require('./packages/ty-context/package.json').version !== process.env.EXPECTED_VERSION) throw Error('version mismatch')"
+        run: node -e "const v = JSON.parse(require('node:fs').readFileSync('./packages/ty-context/package.json','utf8')).version; if (v !== process.env.EXPECTED_VERSION) throw Error('version mismatch: ' + v)"
       - name: Pack and verify the exact artifact
         run: npm run release:prepare
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
@@ -61,3 +67,28 @@ jobs:
       - name: Publish the tested tarball
         if: ${{ !inputs.dry_run }}
         run: npm publish "$TINY_CONTEXT_TARBALL" --access public --provenance
+  github-release:
+    needs: publish
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - name: Create GitHub Release and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.expected_version }}
+        run: |
+          TAG="v${VERSION}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "GitHub Release ${TAG} already exists; skipping creation."
+          else
+            gh release create "${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --title "Project Tiny Context Harness ${VERSION}" \
+              --generate-notes \
+              --latest
+          fi

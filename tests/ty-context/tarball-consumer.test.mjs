@@ -76,6 +76,7 @@ test("actual tarball supports 5 optional skills, minimal init, skill install, L1
   }
   assert.ok(entries.includes("dist/cli.js"));assert.ok(entries.includes("assets/agents/AGENTS_CORE.md"));
   assert.ok(entries.includes("migrations/schema-4-owned-assets.json"));
+  assert.ok(!entries.includes("source-mappings.yaml"));
   assert.deepEqual(entries.filter(file=>file.startsWith("assets/skills/")).sort(),
     allPackagedSkillFiles.map(file=>`assets/skills/${file}`));
   assert.ok(!entries.some(file=>/^(?:dist\/.*(?:long-task|design-resource|design-authority|symbolic)|assets\/(?:runtime|templates))/.test(file)));

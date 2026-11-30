@@ -1,7 +1,7 @@
 {
   "name": "project-tiny-context-harness",
-  "version": "0.12.1",
-  "description": "Durable project facts and a short development contract for coding agents.",
+  "version": "0.13.0",
+  "description": "Lightweight repo-native context glue for coding agents: durable project memory, ultra-compact startup contract, L1 progressive discovery, and 5 opt-in workflow skills.",
   "license": "MIT",
   "author": "Seven128",
   "homepage": "https://github.com/Seven128/project-tiny-context-harness#readme",
@@ -45,8 +45,7 @@
     "README.md",
     "dist",
     "assets",
-    "migrations",
-    "source-mappings.yaml"
+    "migrations"
   ],
   "scripts": {
     "build": "node ../../tools/build_package.mjs",
