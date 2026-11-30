@@ -98,6 +98,12 @@ test("actual tarball supports 5 optional skills, minimal init, skill install, L1
   ]);
   const pkg=JSON.parse(await readFile(path.join(installed,"package.json"),"utf8"));
   for(const name of ["@google/design.md","impeccable","re2js"])assert.equal(pkg.dependencies[name],undefined);
+  const packedReadme=await readFile(path.join(installed,"README.md"),"utf8");
+  const readmeVersionMatch=/\*\*Source version\*\*:\s*`([^`]+)`/.exec(packedReadme);
+  assert.ok(readmeVersionMatch,"packed README.md must declare Source version");
+  assert.equal(readmeVersionMatch[1],pkg.version,"packed README.md version must match package.json");
+  assert.equal(run(root,[cli,"--version"]).trim(),pkg.version);
+  assert.match(run(root,[cli,"--help"]),/ty-context commands:/);
   const fresh=path.join(root,"fresh");await mkdir(fresh);
   run(fresh,[cli,"init"]);
   assert.deepEqual(await files(fresh),[".agent/config.yaml","AGENTS.md","project_context/context.toml","project_context/global.md"]);
@@ -123,9 +129,14 @@ test("actual tarball supports 5 optional skills, minimal init, skill install, L1
   }
   const listed=JSON.parse(run(fresh,[cli,"skill","list","--target",".agents/skills","--json"]));
   assert.deepEqual(listed.skills.map(s=>s.name),Object.keys(packagedSkillTrees).sort());
+  assert.ok(listed.skills.every(s=>s.state==="available"));
   run(fresh,[cli,"skill","install","--all","--target",".agents/skills"]);
   const localSkillsRoot=path.join(fresh,".agents/skills");
-  assert.deepEqual(await files(localSkillsRoot),allPackagedSkillFiles);
+  const expectedInstalledSkillFiles=[
+    ...allPackagedSkillFiles,
+    ...Object.keys(packagedSkillTrees).map(skill=>`${skill}/.ty-context-skill.json`),
+  ].sort();
+  assert.deepEqual(await files(localSkillsRoot),expectedInstalledSkillFiles);
   const editedPath=path.join(localSkillsRoot,"design-resource/SKILL.md");
   const editedBytes=Buffer.concat([await readFile(editedPath),Buffer.from("\nProject-local edit.\n")]);
   await writeFile(editedPath,editedBytes);
@@ -146,15 +157,30 @@ test("actual tarball supports 5 optional skills, minimal init, skill install, L1
   run(fresh,[cli,"sync"]);
   assert.deepEqual(await files(fresh),optedInFiles);
   assert.deepEqual(await readFile(editedPath),editedBytes);
-  const updateReport=JSON.parse(run(fresh,[cli,"skill","update","design-resource","--target",".agents/skills","--json"]));
+  // Modified managed skill must fail closed without --overwrite.
+  const refusedUpdate=spawnSync(process.execPath,[cli,"skill","update","design-resource","--target",".agents/skills"],{cwd:fresh,encoding:"utf8",windowsHide:true});
+  assert.notEqual(refusedUpdate.status,0);
+  assert.match(refusedUpdate.stderr,/skill_modified/);
+  assert.equal(await readFile(staleUpstreamPath,"utf8"),"stale\n");
+  // Explicit --overwrite refreshes modified managed skill while preserving local/** and unrelated skills.
+  const updateReport=JSON.parse(run(fresh,[cli,"skill","update","design-resource","--target",".agents/skills","--overwrite","--json"]));
   assert.equal(updateReport.results.length,1);
   assert.equal(updateReport.results[0].action,"updated");
+  assert.equal(updateReport.results[0].previous_state,"managed-modified");
+  assert.deepEqual(updateReport.results[0].changes.removed,["stale.md"]);
   assert.deepEqual(updateReport.results[0].preserved_local,["local/adapter.md","local/nested/rules.md"]);
   assert.equal((await readFile(editedPath,"utf8")).replace(/\r\n/g,"\n"),(await readFile(path.join(packagedSkillsRoot,"design-resource/SKILL.md"),"utf8")).replace(/\r\n/g,"\n"));
   await assert.rejects(readFile(staleUpstreamPath),{code:"ENOENT"});
   assert.equal(await readFile(localAdapterPath,"utf8"),"# Project design adapter\n");
   assert.equal(await readFile(localNestedPath,"utf8"),"nested rule\n");
   assert.equal(await readFile(unrelatedSkillPath,"utf8"),"# Project-only skill\n");
+  // Unmanaged same-name directory is never overwritten by skill update even with --overwrite.
+  await rm(path.join(localSkillsRoot,"solution-research/.ty-context-skill.json"));
+  await writeFile(path.join(localSkillsRoot,"solution-research/custom.yaml"),"private: true\n");
+  const refusedUnmanaged=spawnSync(process.execPath,[cli,"skill","update","solution-research","--target",".agents/skills","--overwrite"],{cwd:fresh,encoding:"utf8",windowsHide:true});
+  assert.notEqual(refusedUnmanaged.status,0);
+  assert.match(refusedUnmanaged.stderr,/skill_unmanaged/);
+  assert.equal(await readFile(path.join(localSkillsRoot,"solution-research/custom.yaml"),"utf8"),"private: true\n");
   assert.equal(await readFile(path.join(fresh,"AGENTS.md"),"utf8"),startup);
   assert.deepEqual(JSON.parse(run(fresh,[cli,"context","list","--default","--json"])),defaults);
   run(fresh,[cli,"validate-context"]);

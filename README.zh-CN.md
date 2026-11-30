@@ -2,7 +2,7 @@
 
 Tiny Context 是一个轻量、仓库原生的 Coding Agent 上下文胶水层：提供**持久项目记忆**（`project_context/**`）、**极薄常驻启动契约**（`AGENTS.md`，约 500 tokens）、**L1 渐进式发现**，以及 **5 个按需安装的全流程研发 Skill**。
 
-当前源码版本 **0.12.1**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。延伸阅读：[英文 README](README.md) · [产品规格](PROJECT_SPEC.md) · [设计原则](docs/DESIGN_PRINCIPLES.md) · [多宿主接入](docs/agent-surface-recipes.md) · [设计资源指南](docs/design-resources.md) · [迁移说明](packages/ty-context/migrations/README.md)。
+当前源码版本 **0.13.1**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。延伸阅读：[英文 README](README.md) · [产品规格](PROJECT_SPEC.md) · [设计原则](docs/DESIGN_PRINCIPLES.md) · [多宿主接入](docs/agent-surface-recipes.md) · [设计资源指南](docs/design-resources.md) · [迁移说明](packages/ty-context/migrations/README.md)。
 
 ## 快速开始
 
@@ -48,7 +48,7 @@ npx --no-install ty-context skill install --all [--target .agents/skills] [--dry
 npx --no-install ty-context skill update [--target .agents/skills] [--dry-run]
 ```
 
-默认安装到 `<harness-root>/skills`，已存在同名目录默认拒绝覆盖（需显式 `--overwrite`）。已安装的 Skill 归项目所有，`init`、`sync`、`upgrade` 均不会自动安装或覆盖它们。项目专属路径、工具链与定制约束统一放在 `<skill>/local/`（如 `local/adapter.md`）：执行 `ty-context skill update`（仅刷新已安装的内置 Skill）或 `skill install --overwrite` 时，会更新上游文件并严格保留 `<skill>/local/**` 原样不动。
+默认安装到 `<harness-root>/skills`，安装时写出 `.ty-context-skill.json` 来源元数据以区分 `managed` / `managed-modified` / `unmanaged` 状态；已存在同名目录默认拒绝覆盖（需显式 `--overwrite`）。已安装的 Skill 归项目所有，`init`、`sync`、`upgrade` 均不会自动安装或覆盖它们。项目专属路径、工具链与定制约束统一放在 `<skill>/local/`（如 `local/adapter.md`）：执行 `ty-context skill update` 时对未受管目录（`unmanaged`）与被改过的受管目录（`managed-modified`）均默认 fail-closed 保护，仅安全刷新干净的 `managed` Skill（或显式 `--overwrite` 刷新 `managed-modified`），并严格保留 `<skill>/local/**` 原样不动。
 
 ## 维护、校验与预算告警
 

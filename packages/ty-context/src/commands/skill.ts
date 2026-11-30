@@ -3,6 +3,9 @@ import {
   installPackagedSkills,
   listPackagedSkills,
   updatePackagedSkills,
+  type SkillChangeSummary,
+  type SkillDriftSummary,
+  type SkillInstallItemResult,
 } from "../lib/skills.js";
 
 export async function skill(args: string[]): Promise<void> {
@@ -63,14 +66,18 @@ async function runSkillList(args: string[]): Promise<void> {
   }
   console.log(`Packaged optional skills (target: ${result.target_root}):`);
   for (const item of result.skills) {
+    const versionTag = item.installed_version ? ` v${item.installed_version}` : "";
     const localTag =
       item.local_files.length > 0
         ? `, ${item.local_files.length} local`
         : "";
-    const status = item.installed ? `installed${localTag}` : "available";
+    const status = `${item.state}${versionTag}${localTag}`;
     console.log(
       `  ${item.name} [${status}; ${item.files.length} files, ~${item.est_tokens}t] — ${item.description}`,
     );
+    if (item.drift) {
+      console.log(`    drift: ${formatDrift(item.drift)}`);
+    }
   }
 }
 
@@ -126,17 +133,11 @@ async function runSkillInstall(args: string[]): Promise<void> {
     : `Installed project-owned skills (target: ${result.target_root}):`;
   console.log(heading);
   for (const item of result.results) {
-    const localNote =
-      item.preserved_local.length > 0
-        ? `, preserved ${item.preserved_local.length} local/ file(s)`
-        : "";
-    console.log(
-      `  ${item.action}: ${item.name} -> ${item.target_path} (${item.files.length} files${localNote})`,
-    );
+    printSkillItemResult(item, result.dry_run);
   }
   if (!result.dry_run) {
     console.log(
-      "Installed skills are project-owned; init, sync, and upgrade will not overwrite them. Place project customizations under <skill>/local/ so future 'skill update' preserves them.",
+      "Installed skills record provenance in .ty-context-skill.json; init, sync, and upgrade never overwrite them. Place project customizations under <skill>/local/ so future 'skill update' preserves them.",
     );
   }
 }
@@ -144,6 +145,7 @@ async function runSkillInstall(args: string[]): Promise<void> {
 async function runSkillUpdate(args: string[]): Promise<void> {
   const names: string[] = [];
   let all = false;
+  let overwrite = false;
   let dryRun = false;
   let json = false;
   let target: string | undefined;
@@ -154,6 +156,7 @@ async function runSkillUpdate(args: string[]): Promise<void> {
       return;
     }
     if (arg === "--all") all = true;
+    else if (arg === "--overwrite") overwrite = true;
     else if (arg === "--dry-run") dryRun = true;
     else if (arg === "--json") json = true;
     else if (arg === "--target") {
@@ -179,6 +182,7 @@ async function runSkillUpdate(args: string[]): Promise<void> {
     names,
     all,
     target,
+    overwrite,
     dry_run: dryRun,
   });
   if (json) {
@@ -187,22 +191,29 @@ async function runSkillUpdate(args: string[]): Promise<void> {
   }
   if (result.results.length === 0) {
     console.log(
-      `No installed packaged skills found under ${result.target_root}. Use 'ty-context skill install <name...|--all>' to opt in.`,
+      `No eligible managed packaged skills updated under ${result.target_root}.`,
     );
-    return;
+  } else {
+    const heading = result.dry_run
+      ? `Planned skill update (dry-run, target: ${result.target_root}):`
+      : `Updated packaged skills (target: ${result.target_root}):`;
+    console.log(heading);
+    for (const item of result.results) {
+      printSkillItemResult(item, result.dry_run);
+    }
   }
-  const heading = result.dry_run
-    ? `Planned skill update (dry-run, target: ${result.target_root}):`
-    : `Updated packaged skills (target: ${result.target_root}):`;
-  console.log(heading);
-  for (const item of result.results) {
-    const localNote =
-      item.preserved_local.length > 0
-        ? `, preserved ${item.preserved_local.length} local/ file(s)`
-        : "";
+  if (result.skipped_unmanaged.length > 0) {
     console.log(
-      `  ${item.action}: ${item.name} -> ${item.target_path} (${item.files.length} files${localNote})`,
+      `Skipped unmanaged directories (not installed by ty-context; use 'ty-context skill install <name> --overwrite' to take over): ${result.skipped_unmanaged.join(", ")}`,
     );
+  }
+  if (result.skipped_modified.length > 0) {
+    console.log(
+      "Skipped locally modified managed skills (move customizations into local/ or pass --overwrite):",
+    );
+    for (const entry of result.skipped_modified) {
+      console.log(`  ${entry.name} (${entry.target_path}): ${formatDrift(entry.drift)}`);
+    }
   }
   if (result.skipped_not_installed.length > 0) {
     console.log(
@@ -211,15 +222,62 @@ async function runSkillUpdate(args: string[]): Promise<void> {
   }
 }
 
+function printSkillItemResult(
+  item: SkillInstallItemResult,
+  verboseChanges: boolean,
+): void {
+  const summary = formatChangeCounts(item.changes);
+  const localNote =
+    item.preserved_local.length > 0
+      ? `, preserved ${item.preserved_local.length} local/ file(s)`
+      : "";
+  console.log(
+    `  ${item.action}: ${item.name} -> ${item.target_path} (${summary}${localNote})`,
+  );
+  if (verboseChanges || item.changes.removed.length > 0) {
+    if (item.changes.added.length > 0) {
+      console.log(`    add: ${item.changes.added.join(", ")}`);
+    }
+    if (item.changes.updated.length > 0) {
+      console.log(`    update: ${item.changes.updated.join(", ")}`);
+    }
+    if (item.changes.removed.length > 0) {
+      console.log(`    remove: ${item.changes.removed.join(", ")}`);
+    }
+    if (item.preserved_local.length > 0) {
+      console.log(`    preserve local/: ${item.preserved_local.join(", ")}`);
+    }
+  }
+}
+
+function formatChangeCounts(changes: SkillChangeSummary): string {
+  const parts: string[] = [];
+  if (changes.added.length > 0) parts.push(`+${changes.added.length} added`);
+  if (changes.updated.length > 0) parts.push(`~${changes.updated.length} updated`);
+  if (changes.unchanged.length > 0) parts.push(`=${changes.unchanged.length} unchanged`);
+  if (changes.removed.length > 0) parts.push(`-${changes.removed.length} removed`);
+  return parts.length > 0 ? parts.join(", ") : "0 files";
+}
+
+function formatDrift(drift: SkillDriftSummary): string {
+  const parts: string[] = [];
+  if (drift.modified.length > 0) parts.push(`modified: ${drift.modified.join(", ")}`);
+  if (drift.missing.length > 0) parts.push(`missing: ${drift.missing.join(", ")}`);
+  if (drift.extra.length > 0) parts.push(`extra: ${drift.extra.join(", ")}`);
+  return parts.join("; ");
+}
+
 function skillHelp(): string {
   return `ty-context skill commands:
   skill list [--target <dir>] [--json]
   skill install (<name>... | --all) [--target <dir>] [--overwrite] [--dry-run] [--json]
-  skill update [<name>... | --all] [--target <dir>] [--dry-run] [--json]
+  skill update [<name>... | --all] [--target <dir>] [--overwrite] [--dry-run] [--json]
 
 Installs or refreshes packaged optional workflow skills in <harness-root>/skills (or --target).
-Refuses to overwrite existing project skills during install unless --overwrite is passed.
-'skill update' refreshes already-installed packaged skills only (never installs unselected skills).
+Each installed skill records provenance in .ty-context-skill.json so list/update distinguish
+managed, managed-modified, and unmanaged directories.
+'skill update' fails closed on unmanaged directories (use 'skill install <name> --overwrite' to take over)
+and skips/refuses managed-modified skills unless --overwrite is explicitly passed.
 Both 'skill update' and 'skill install --overwrite' strictly preserve <skill>/local/** untouched.
 Installed skills remain project-owned; init, sync, and upgrade never modify them.`;
 }

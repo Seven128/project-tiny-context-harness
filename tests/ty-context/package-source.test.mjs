@@ -90,6 +90,35 @@ try {
   assert.ok((await checkSource(fixture)).drift.some((item) => item.includes("stale")));
   assert.ok((await syncSource(fixture)).changed.some((item) => item.includes("stale")));
   assert.deepEqual((await syncSource(fixture)).changed, []);
+
+  // Version parity guard catches stale Source version declarations in README.md and README.zh-CN.md.
+  await writeFile(
+    path.join(fixture, "packages/ty-context/package.json"),
+    JSON.stringify({ name: "project-tiny-context-harness", version: "0.13.1" }, null, 2) + "\n",
+  );
+  await writeFile(
+    path.join(fixture, "README.md"),
+    "# Tiny Context\n\n- **Source version**: `0.12.1` | **Schema**: `5`\n",
+  );
+  await writeFile(
+    path.join(fixture, "README.zh-CN.md"),
+    "# Tiny Context\n\n当前源码版本 **0.12.1**，配置 schema **5**。\n",
+  );
+  await syncSource(fixture);
+  const versionDrift = (await checkSource(fixture)).drift;
+  assert.ok(versionDrift.some((item) => item.includes("README.md") && item.includes("0.13.1")));
+  assert.ok(versionDrift.some((item) => item.includes("README.zh-CN.md") && item.includes("0.13.1")));
+
+  await writeFile(
+    path.join(fixture, "README.md"),
+    "# Tiny Context\n\n- **Source version**: `0.13.1` | **Schema**: `5`\n",
+  );
+  await writeFile(
+    path.join(fixture, "README.zh-CN.md"),
+    "# Tiny Context\n\n当前源码版本 **0.13.1**，配置 schema **5**。\n",
+  );
+  await syncSource(fixture);
+  assert.deepEqual((await checkSource(fixture)).drift, []);
 } finally {
   await rm(fixture, { recursive: true, force: true });
 }

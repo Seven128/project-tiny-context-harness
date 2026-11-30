@@ -79,28 +79,68 @@ export async function prepareStartupInstructions(repository: string) {
     packageAssetPath("agents", "AGENTS_CORE.md"),
     "utf8",
   );
-  const block =
-    MANAGED_BLOCK_START + "\n" + core.trim() + "\n" + MANAGED_BLOCK_END;
+  const found = findManagedBlock(existing, AGENTS_BLOCK_MARKERS);
+  const eol = detectPreferredLineEnding(existing, found);
+  const normalizedCore = core.replace(/\r\n/gu, "\n").trim();
+  const block = [MANAGED_BLOCK_START, normalizedCore, MANAGED_BLOCK_END]
+    .join("\n")
+    .replace(/\n/gu, eol);
   const next = mergeManagedBlock({
     existing,
     block,
-    markers: AGENTS_BLOCK_MARKERS,
+    eol,
+    found,
     pathLabel: "AGENTS.md",
     insert: "append",
     report,
   });
   return { before, content: next, blocked: report.blocked };
 }
+
+function detectPreferredLineEnding(
+  existing: string,
+  found: ManagedBlockSearchResult,
+): "\r\n" | "\n" {
+  if (!existing) return "\n";
+  // Prefer line endings from user-owned prose outside the managed block so previously
+  // mixed files (e.g., CRLF user text + LF managed block) self-heal cleanly.
+  if (found.status === "found") {
+    const outside =
+      existing.slice(0, found.startIndex) +
+      existing.slice(found.endIndex + found.markers.end.length);
+    const outsideCounts = countLineEndings(outside);
+    if (outsideCounts.crlf + outsideCounts.lf > 0) {
+      return outsideCounts.crlf >= outsideCounts.lf && outsideCounts.crlf > 0
+        ? "\r\n"
+        : "\n";
+    }
+  }
+  const counts = countLineEndings(existing);
+  return counts.crlf >= counts.lf && counts.crlf > 0 ? "\r\n" : "\n";
+}
+
+function countLineEndings(text: string): { crlf: number; lf: number } {
+  let crlf = 0;
+  let lf = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text.charCodeAt(index) === 10) {
+      if (index > 0 && text.charCodeAt(index - 1) === 13) crlf += 1;
+      else lf += 1;
+    }
+  }
+  return { crlf, lf };
+}
+
 function mergeManagedBlock(options: {
   existing: string;
   block: string;
-  markers: ManagedBlockMarkers[];
+  eol: "\r\n" | "\n";
+  found: ManagedBlockSearchResult;
   pathLabel: string;
   insert: "append" | "prepend";
   report: SyncReport;
 }): string | undefined {
-  const { existing, block, markers, pathLabel, insert, report } = options;
-  const found = findManagedBlock(existing, markers);
+  const { existing, block, eol, found, pathLabel, insert, report } = options;
 
   if (found.status === "invalid") {
     report.blocked.push(`${pathLabel}: ${found.reason}`);
@@ -108,16 +148,19 @@ function mergeManagedBlock(options: {
   }
   if (found.status === "found") {
     const before = existing.slice(0, found.startIndex);
-    const after = existing.slice(found.endIndex + found.markers.end.length);
+    const rawAfter = existing.slice(found.endIndex + found.markers.end.length);
+    const after = /^[ \t\r\n]*$/u.test(rawAfter)
+      ? rawAfter.replace(/\r?\n/gu, eol)
+      : rawAfter;
     return `${before}${block}${after}`;
   }
   if (!existing.trim()) {
-    return `${block}\n`;
+    return `${block}${eol}`;
   }
   if (insert === "prepend") {
-    return `${block}\n\n${existing}`;
+    return `${block}${eol}${eol}${existing}`;
   }
-  return `${existing.trimEnd()}\n\n${block}\n`;
+  return `${existing.trimEnd()}${eol}${eol}${block}${eol}`;
 }
 
 type ManagedBlockSearchResult =

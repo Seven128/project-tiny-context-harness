@@ -83,7 +83,60 @@ export async function checkSource(
       }
     }
   }
+  await checkPackageReadmeVersions(projectRoot, drift);
   return { drift };
+}
+
+async function checkPackageReadmeVersions(
+  projectRoot: string,
+  drift: string[],
+): Promise<void> {
+  const pkgPath = path.join(projectRoot, "packages/ty-context/package.json");
+  if (!(await pathExists(pkgPath))) return;
+  let expectedVersion: string | null = null;
+  try {
+    const parsed = JSON.parse(await readText(pkgPath)) as { version?: unknown };
+    if (typeof parsed.version === "string" && parsed.version.trim()) {
+      expectedVersion = parsed.version.trim();
+    }
+  } catch {
+    return;
+  }
+  if (!expectedVersion) return;
+  await checkDeclaredVersion(
+    projectRoot,
+    "README.md",
+    /\*\*Source version\*\*:\s*`([^`]+)`/u,
+    expectedVersion,
+    drift,
+  );
+  await checkDeclaredVersion(
+    projectRoot,
+    "README.zh-CN.md",
+    /当前源码版本\s*\*\*([^*]+)\*\*/u,
+    expectedVersion,
+    drift,
+  );
+}
+
+async function checkDeclaredVersion(
+  projectRoot: string,
+  relativePath: string,
+  pattern: RegExp,
+  expectedVersion: string,
+  drift: string[],
+): Promise<void> {
+  const fullPath = path.join(projectRoot, relativePath);
+  if (!(await pathExists(fullPath))) return;
+  const content = await readText(fullPath);
+  const match = pattern.exec(content);
+  if (!match) return;
+  const declared = match[1].trim();
+  if (declared !== expectedVersion) {
+    drift.push(
+      `${relativePath} (version mismatch: expected ${expectedVersion}, found ${declared})`,
+    );
+  }
 }
 
 async function readSourceMappings(

@@ -2,7 +2,7 @@
 
 Tiny Context is a lightweight, repo-native glue layer for coding agents. It provides **durable project memory** (`project_context/**`), an **ultra-compact startup contract** (`AGENTS.md`, ~500 tokens), **progressive L1 discovery**, and **5 opt-in workflow skills** for the full R&D lifecycle.
 
-- **Source version**: `0.12.1` | **Schema**: `5` (`upgrade-required` from schema 4)
+- **Source version**: `0.13.1` | **Schema**: `5` (`upgrade-required` from schema 4)
 - **Specs & Guides**: [Product Spec](https://github.com/Seven128/project-tiny-context-harness/blob/main/PROJECT_SPEC.md) · [Design Principles](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/DESIGN_PRINCIPLES.md) · [Agent Surface Recipes](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/agent-surface-recipes.md) · [Design Resources](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/design-resources.md) · [Migration Notes](https://github.com/Seven128/project-tiny-context-harness/blob/main/packages/ty-context/migrations/README.md) · [中文说明](https://github.com/Seven128/project-tiny-context-harness/blob/main/README.zh-CN.md)
 
 ## Quick Start
@@ -88,7 +88,7 @@ npx --no-install ty-context skill install --all [--target .agents/skills] [--dry
 npx --no-install ty-context skill update [--target .agents/skills] [--dry-run]
 ```
 
-Installed skills remain **project-owned**: `init`, `sync`, and `upgrade` never auto-install or overwrite them. Both `skill update` (which refreshes only already-installed packaged skills) and `skill install --overwrite` strictly preserve `<skill>/local/**` untouched while updating upstream files. See [docs/design-resources.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/design-resources.md) for repo-native design resource adoption and Skill composition details.
+Installed skills remain **project-owned** and record provenance in `.ty-context-skill.json` so `skill list` and `skill update` distinguish `managed`, `managed-modified`, and `unmanaged` directories: `init`, `sync`, and `upgrade` never auto-install or overwrite them, `skill update` fails closed on `unmanaged` directories and skips/refuses `managed-modified` skills unless `--overwrite` is explicit, and both `skill update` and `skill install --overwrite` strictly preserve `<skill>/local/**` untouched. See [docs/design-resources.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/design-resources.md) for repo-native design resource adoption and Skill composition details.
 
 ## Safe File Maintenance
 

@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { packageRoot } from "../lib/paths.js";
 import { doctor } from "./doctor.js";
 import { exportContext } from "./export-context.js";
 import { init } from "./init.js";
@@ -24,6 +27,11 @@ const retired = [
 ];
 export const commands: Record<string, CommandHandler> = {
   help,
+  "--help": help,
+  "-h": help,
+  version,
+  "--version": version,
+  "-v": version,
   init,
   sync,
   upgrade,
@@ -46,8 +54,15 @@ export const commands: Record<string, CommandHandler> = {
     ]),
   ),
 };
+export async function version(): Promise<void> {
+  const raw = await readFile(path.join(packageRoot(), "package.json"), "utf8");
+  const parsed = JSON.parse(raw) as { version?: unknown };
+  console.log(typeof parsed.version === "string" ? parsed.version : "0.0.0");
+}
 export function help(): void {
   console.log(`ty-context commands:
+  help | --help | -h                      Show this command summary
+  version | --version | -v                Print the installed package version
   init [--adopt] [--harness-folder <path>]  Initialize minimal project memory
   sync                                   Refresh supported managed instructions
   upgrade [--check] [--json] [--sessions-stopped]  Explicitly migrate an existing installation
@@ -60,9 +75,9 @@ export function help(): void {
   context register --path <path> --role <role> [--apply]
   context move --from <path> --to <path> [--apply]
   context transaction status|rollback|complete
-  skill list [--target <dir>] [--json]    List packaged optional workflow skills
+  skill list [--target <dir>] [--json]    List packaged optional workflow skills and state
   skill install <name...|--all> [options] Copy optional skills into project skills folder
-  skill update [<name...>|--all] [opts]   Refresh installed packaged skills (preserves local/)
+  skill update [<name...>|--all] [opts]   Refresh managed packaged skills (preserves local/)
   validate-context                       Check structure and explicitly declared local dependencies
   export-context                         Export temporary project information
   package sync-source|check-source        Maintain canonical/package source parity

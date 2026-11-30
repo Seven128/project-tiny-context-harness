@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { CLI_EXIT_CODES, CliCommandError } from "./cli-exit.js";
@@ -8,7 +9,7 @@ import { listFiles, pathExists, readText } from "./fs.js";
 import { harnessRoot } from "./harness-root.js";
 import { withMaintenanceLock } from "./maintenance-lock.js";
 import { removeMaintenanceFile, writeMaintenanceText } from "./maintenance-write.js";
-import { packageAssetPath } from "./paths.js";
+import { packageAssetPath, packageRoot } from "./paths.js";
 import {
   assertProtectedRepositoryDirectory,
   ensureSafeRepositoryDirectory,
@@ -17,10 +18,44 @@ import {
 import { parseYaml } from "./yaml.js";
 
 export const SKILL_LOCAL_DIR = "local";
+export const SKILL_PROVENANCE_FILE = ".ty-context-skill.json";
+export const SKILL_MANAGED_BY = "project-tiny-context-harness";
+export const SKILL_PROVENANCE_SCHEMA = 1;
+
+export type SkillInstallState =
+  | "available"
+  | "managed"
+  | "managed-modified"
+  | "unmanaged";
+
+export interface SkillDriftSummary {
+  modified: string[];
+  missing: string[];
+  extra: string[];
+}
+
+export interface SkillProvenanceManifest {
+  schema: 1;
+  managed_by: string;
+  skill: string;
+  package_version: string;
+  files: Record<string, string>;
+}
+
+export interface SkillChangeSummary {
+  added: string[];
+  updated: string[];
+  unchanged: string[];
+  removed: string[];
+}
 
 export function isReservedSkillLocalPath(relativePath: string): boolean {
   const firstSegment = relativePath.replace(/\\/gu, "/").split("/")[0] ?? "";
   return firstSegment.toLowerCase() === SKILL_LOCAL_DIR;
+}
+
+export function isSkillProvenancePath(relativePath: string): boolean {
+  return relativePath.replace(/\\/gu, "/").toLowerCase() === SKILL_PROVENANCE_FILE;
 }
 
 export interface PackagedSkillInfo {
@@ -29,9 +64,12 @@ export interface PackagedSkillInfo {
   files: string[];
   bytes: number;
   est_tokens: number;
+  state: SkillInstallState;
   installed: boolean;
+  installed_version?: string;
   target_path: string;
   local_files: string[];
+  drift?: SkillDriftSummary;
 }
 
 export interface SkillListResult {
@@ -51,13 +89,16 @@ export interface SkillUpdateOptions {
   names?: string[];
   all?: boolean;
   target?: string;
+  overwrite?: boolean;
   dry_run?: boolean;
 }
 
 export interface SkillInstallItemResult {
   name: string;
   target_path: string;
+  previous_state: SkillInstallState;
   files: string[];
+  changes: SkillChangeSummary;
   preserved_local: string[];
   action: "installed" | "overwritten" | "updated" | "planned";
 }
@@ -69,19 +110,35 @@ export interface SkillInstallResult {
   results: SkillInstallItemResult[];
 }
 
+export interface SkippedModifiedSkill {
+  name: string;
+  target_path: string;
+  drift: SkillDriftSummary;
+}
+
 export interface SkillUpdateResult {
   target_root: string;
   dry_run: boolean;
+  overwrite: boolean;
   results: SkillInstallItemResult[];
   skipped_not_installed: string[];
+  skipped_unmanaged: string[];
+  skipped_modified: SkippedModifiedSkill[];
 }
 
 interface SkillSourceRecord {
   name: string;
   description: string;
   source_dir: string;
-  files: Array<{ relative: string; content: string; bytes: number }>;
+  files: Array<{ relative: string; content: string; bytes: number; sha256: string }>;
   bytes: number;
+}
+
+interface InspectedSkillTarget {
+  state: SkillInstallState;
+  installed_version?: string;
+  local_files: string[];
+  drift?: SkillDriftSummary;
 }
 
 export async function resolveSkillTargetRoot(
@@ -131,22 +188,25 @@ export async function listPackagedSkills(
       targetPath,
       "skill_target",
     );
-    const stat = await lstatOrNull(absoluteTarget);
-    const installed = Boolean(stat);
-    const localFiles =
-      stat && !stat.isSymbolicLink() && stat.isDirectory()
-        ? await listLocalSkillFiles(absoluteTarget)
-        : [];
-    skills.push({
+    const inspected = await inspectInstalledSkill(absoluteTarget, source.name);
+    const entry: PackagedSkillInfo = {
       name: source.name,
       description: source.description,
-      files: source.files.map((entry) => entry.relative),
+      files: source.files.map((item) => item.relative),
       bytes: source.bytes,
       est_tokens: estimateTokens(source.bytes),
-      installed,
+      state: inspected.state,
+      installed: inspected.state === "managed" || inspected.state === "managed-modified",
       target_path: targetPath,
-      local_files: localFiles,
-    });
+      local_files: inspected.local_files,
+    };
+    if (inspected.installed_version !== undefined) {
+      entry.installed_version = inspected.installed_version;
+    }
+    if (inspected.drift !== undefined) {
+      entry.drift = inspected.drift;
+    }
+    skills.push(entry);
   }
   return { target_root: targetRoot, skills };
 }
@@ -186,7 +246,9 @@ export async function installPackagedSkills(
 
   // Preflight all target destinations before writing anything (fail-closed).
   const targetExists = new Map<string, boolean>();
+  const previousStates = new Map<string, SkillInstallState>();
   const preservedLocal = new Map<string, string[]>();
+  const plannedChanges = new Map<string, SkillChangeSummary>();
   await assertSafeTargetAncestors(projectRoot, targetRoot);
   for (const skill of selected) {
     const targetPath = `${targetRoot}/${skill.name}`;
@@ -198,10 +260,17 @@ export async function installPackagedSkills(
     const stat = await lstatOrNull(absoluteTarget);
     if (stat) {
       assertExistingSkillDirectory(stat, targetPath);
+      const inspected = await inspectInstalledSkill(absoluteTarget, skill.name);
       if (!overwrite) {
+        if (inspected.state === "unmanaged") {
+          throw new CliCommandError(
+            CLI_EXIT_CODES.io,
+            `skill_already_exists_unmanaged:${targetPath}; directory is not managed by ty-context — review project files or pass --overwrite to take over (local/ will be preserved)`,
+          );
+        }
         throw new CliCommandError(
           CLI_EXIT_CODES.io,
-          `skill_already_exists:${targetPath}; review project changes or pass --overwrite (or use 'ty-context skill update') to refresh upstream files while preserving local/`,
+          `skill_already_exists:${targetPath} (state=${inspected.state}); review changes or pass --overwrite (or use 'ty-context skill update') to refresh upstream files while preserving local/`,
         );
       }
       await assertProtectedRepositoryDirectory(
@@ -210,10 +279,22 @@ export async function installPackagedSkills(
         "skill_install_existing",
       );
       targetExists.set(skill.name, true);
-      preservedLocal.set(skill.name, await listLocalSkillFiles(absoluteTarget));
+      previousStates.set(skill.name, inspected.state);
+      preservedLocal.set(skill.name, inspected.local_files);
+      plannedChanges.set(
+        skill.name,
+        await computeSkillChangeSummary(absoluteTarget, skill),
+      );
     } else {
       targetExists.set(skill.name, false);
+      previousStates.set(skill.name, "available");
       preservedLocal.set(skill.name, []);
+      plannedChanges.set(skill.name, {
+        added: skill.files.map((entry) => entry.relative),
+        updated: [],
+        unchanged: [],
+        removed: [],
+      });
     }
   }
 
@@ -225,7 +306,9 @@ export async function installPackagedSkills(
       results: selected.map((skill) => ({
         name: skill.name,
         target_path: `${targetRoot}/${skill.name}`,
+        previous_state: previousStates.get(skill.name) ?? "available",
         files: skill.files.map((entry) => entry.relative),
+        changes: plannedChanges.get(skill.name) ?? emptyChangeSummary(),
         preserved_local: preservedLocal.get(skill.name) ?? [],
         action: "planned",
       })),
@@ -237,6 +320,7 @@ export async function installPackagedSkills(
     targetRoot,
     selected,
     targetExists,
+    previousStates,
     existingAction: "overwritten",
   });
   return {
@@ -255,6 +339,7 @@ export async function updatePackagedSkills(
   const targetRoot = await resolveSkillTargetRoot(projectRoot, options.target);
   const sources = await loadPackagedSkills();
   const byName = new Map(sources.map((entry) => [entry.name, entry]));
+  const overwrite = options.overwrite === true;
   const dryRun = options.dry_run === true;
 
   if (options.all && options.names && options.names.length > 0) {
@@ -276,8 +361,12 @@ export async function updatePackagedSkills(
 
   const selected: SkillSourceRecord[] = [];
   const skippedNotInstalled: string[] = [];
+  const skippedUnmanaged: string[] = [];
+  const skippedModified: SkippedModifiedSkill[] = [];
   const targetExists = new Map<string, boolean>();
+  const previousStates = new Map<string, SkillInstallState>();
   const preservedLocal = new Map<string, string[]>();
+  const plannedChanges = new Map<string, SkillChangeSummary>();
 
   for (const skill of candidates) {
     const targetPath = `${targetRoot}/${skill.name}`;
@@ -298,6 +387,32 @@ export async function updatePackagedSkills(
       continue;
     }
     assertExistingSkillDirectory(stat, targetPath);
+    const inspected = await inspectInstalledSkill(absoluteTarget, skill.name);
+    if (inspected.state === "unmanaged") {
+      if (explicitSelection) {
+        throw new CliCommandError(
+          CLI_EXIT_CODES.io,
+          `skill_unmanaged:${targetPath}; directory is not managed by ty-context — review project files or run 'ty-context skill install ${skill.name} --overwrite' to take over (local/ will be preserved)`,
+        );
+      }
+      skippedUnmanaged.push(skill.name);
+      continue;
+    }
+    if (inspected.state === "managed-modified" && !overwrite) {
+      const drift = inspected.drift ?? { modified: [], missing: [], extra: [] };
+      if (explicitSelection) {
+        throw new CliCommandError(
+          CLI_EXIT_CODES.io,
+          `skill_modified:${targetPath} (${formatDriftInline(drift)}); move project customizations into local/ or pass --overwrite to refresh upstream files (local/ will be preserved)`,
+        );
+      }
+      skippedModified.push({
+        name: skill.name,
+        target_path: targetPath,
+        drift,
+      });
+      continue;
+    }
     await assertProtectedRepositoryDirectory(
       projectRoot,
       absoluteTarget,
@@ -305,21 +420,31 @@ export async function updatePackagedSkills(
     );
     selected.push(skill);
     targetExists.set(skill.name, true);
-    preservedLocal.set(skill.name, await listLocalSkillFiles(absoluteTarget));
+    previousStates.set(skill.name, inspected.state);
+    preservedLocal.set(skill.name, inspected.local_files);
+    plannedChanges.set(
+      skill.name,
+      await computeSkillChangeSummary(absoluteTarget, skill),
+    );
   }
 
   if (dryRun || selected.length === 0) {
     return {
       target_root: targetRoot,
       dry_run: dryRun,
+      overwrite,
       results: selected.map((skill) => ({
         name: skill.name,
         target_path: `${targetRoot}/${skill.name}`,
+        previous_state: previousStates.get(skill.name) ?? "managed",
         files: skill.files.map((entry) => entry.relative),
+        changes: plannedChanges.get(skill.name) ?? emptyChangeSummary(),
         preserved_local: preservedLocal.get(skill.name) ?? [],
         action: "planned",
       })),
       skipped_not_installed: skippedNotInstalled,
+      skipped_unmanaged: skippedUnmanaged,
+      skipped_modified: skippedModified,
     };
   }
 
@@ -328,13 +453,17 @@ export async function updatePackagedSkills(
     targetRoot,
     selected,
     targetExists,
+    previousStates,
     existingAction: "updated",
   });
   return {
     target_root: targetRoot,
     dry_run: false,
+    overwrite,
     results,
     skipped_not_installed: skippedNotInstalled,
+    skipped_unmanaged: skippedUnmanaged,
+    skipped_modified: skippedModified,
   };
 }
 
@@ -343,10 +472,18 @@ async function applyPackagedSkillWrites(options: {
   targetRoot: string;
   selected: SkillSourceRecord[];
   targetExists: Map<string, boolean>;
+  previousStates: Map<string, SkillInstallState>;
   existingAction: "overwritten" | "updated";
 }): Promise<SkillInstallItemResult[]> {
-  const { projectRoot, targetRoot, selected, targetExists, existingAction } =
-    options;
+  const {
+    projectRoot,
+    targetRoot,
+    selected,
+    targetExists,
+    previousStates,
+    existingAction,
+  } = options;
+  const packageVersion = await readPackageVersion();
   return withMaintenanceLock(projectRoot, "sync", async () => {
     await ensureSafeRepositoryDirectory(
       projectRoot,
@@ -362,16 +499,24 @@ async function applyPackagedSkillWrites(options: {
         targetPath,
         "skill_install_target",
       );
-      const expectedRelatives = new Set(skill.files.map((entry) => entry.relative));
-      for (const file of skill.files) {
-        const repoRelative = `${targetPath}/${file.relative}`;
-        await writeMaintenanceText(projectRoot, repoRelative, file.content);
-      }
       const absoluteTarget = resolveInsideRepository(
         projectRoot,
         targetPath,
         "skill_install_prune",
       );
+      const changes = existed
+        ? await computeSkillChangeSummary(absoluteTarget, skill)
+        : {
+            added: skill.files.map((entry) => entry.relative),
+            updated: [],
+            unchanged: [],
+            removed: [],
+          };
+      const expectedRelatives = new Set(skill.files.map((entry) => entry.relative));
+      for (const file of skill.files) {
+        const repoRelative = `${targetPath}/${file.relative}`;
+        await writeMaintenanceText(projectRoot, repoRelative, file.content);
+      }
       if (existed) {
         for (const relInside of await listPrunableSkillFiles(absoluteTarget)) {
           if (!expectedRelatives.has(relInside)) {
@@ -384,17 +529,221 @@ async function applyPackagedSkillWrites(options: {
           }
         }
       }
+      const provenance = renderSkillProvenance(skill, packageVersion);
+      await writeMaintenanceText(
+        projectRoot,
+        `${targetPath}/${SKILL_PROVENANCE_FILE}`,
+        provenance,
+      );
       const preserved = await listLocalSkillFiles(absoluteTarget);
       results.push({
         name: skill.name,
         target_path: targetPath,
+        previous_state: previousStates.get(skill.name) ?? (existed ? "managed" : "available"),
         files: skill.files.map((entry) => entry.relative),
+        changes,
         preserved_local: preserved,
         action: existed ? existingAction : "installed",
       });
     }
     return results;
   });
+}
+
+async function inspectInstalledSkill(
+  absoluteTarget: string,
+  expectedSkillName: string,
+): Promise<InspectedSkillTarget> {
+  const stat = await lstatOrNull(absoluteTarget);
+  if (!stat) {
+    return { state: "available", local_files: [] };
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    return { state: "unmanaged", local_files: [] };
+  }
+  const localFiles = await listLocalSkillFiles(absoluteTarget);
+  const provenance = await readSkillProvenance(absoluteTarget, expectedSkillName);
+  if (!provenance) {
+    return { state: "unmanaged", local_files: localFiles };
+  }
+  const actualEntries = await listManagedSkillEntries(absoluteTarget);
+  const actualByRel = new Map(actualEntries.map((entry) => [entry.relative, entry]));
+  const expectedRelatives = Object.keys(provenance.files).sort(compareUtf8Paths);
+  const expectedSet = new Set(expectedRelatives);
+
+  const modified: string[] = [];
+  const missing: string[] = [];
+  const extra: string[] = [];
+
+  for (const entry of actualEntries) {
+    if (!expectedSet.has(entry.relative)) {
+      extra.push(entry.relative);
+    }
+  }
+  for (const rel of expectedRelatives) {
+    const actual = actualByRel.get(rel);
+    if (!actual) {
+      missing.push(rel);
+      continue;
+    }
+    if (actual.isSymlink) {
+      modified.push(rel);
+      continue;
+    }
+    const content = await readFile(actual.absolute, "utf8");
+    if (hashNormalizedText(content) !== provenance.files[rel]) {
+      modified.push(rel);
+    }
+  }
+  modified.sort(compareUtf8Paths);
+  missing.sort(compareUtf8Paths);
+  extra.sort(compareUtf8Paths);
+
+  if (modified.length > 0 || missing.length > 0 || extra.length > 0) {
+    return {
+      state: "managed-modified",
+      installed_version: provenance.package_version,
+      local_files: localFiles,
+      drift: { modified, missing, extra },
+    };
+  }
+  return {
+    state: "managed",
+    installed_version: provenance.package_version,
+    local_files: localFiles,
+  };
+}
+
+async function readSkillProvenance(
+  skillDir: string,
+  expectedSkillName: string,
+): Promise<SkillProvenanceManifest | null> {
+  const provenancePath = path.join(skillDir, SKILL_PROVENANCE_FILE);
+  const stat = await lstatOrNull(provenancePath);
+  if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
+    return null;
+  }
+  try {
+    const raw = JSON.parse(await readFile(provenancePath, "utf8")) as unknown;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const record = raw as Record<string, unknown>;
+    if (record.schema !== SKILL_PROVENANCE_SCHEMA) return null;
+    if (record.managed_by !== SKILL_MANAGED_BY) return null;
+    if (record.skill !== expectedSkillName) return null;
+    if (typeof record.package_version !== "string" || !record.package_version.trim()) {
+      return null;
+    }
+    if (!record.files || typeof record.files !== "object" || Array.isArray(record.files)) {
+      return null;
+    }
+    const files: Record<string, string> = {};
+    for (const [key, value] of Object.entries(record.files as Record<string, unknown>)) {
+      if (
+        typeof value !== "string" ||
+        !/^[a-f0-9]{64}$/u.test(value) ||
+        !key ||
+        isReservedSkillLocalPath(key) ||
+        isSkillProvenancePath(key)
+      ) {
+        return null;
+      }
+      files[key] = value;
+    }
+    if (!Object.prototype.hasOwnProperty.call(files, "SKILL.md")) return null;
+    return {
+      schema: 1,
+      managed_by: SKILL_MANAGED_BY,
+      skill: expectedSkillName,
+      package_version: record.package_version.trim(),
+      files,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function renderSkillProvenance(
+  skill: SkillSourceRecord,
+  packageVersion: string,
+): string {
+  const files: Record<string, string> = {};
+  for (const file of [...skill.files].sort((left, right) =>
+    compareUtf8Paths(left.relative, right.relative),
+  )) {
+    files[file.relative] = file.sha256;
+  }
+  const manifest: SkillProvenanceManifest = {
+    schema: SKILL_PROVENANCE_SCHEMA,
+    managed_by: SKILL_MANAGED_BY,
+    skill: skill.name,
+    package_version: packageVersion,
+    files,
+  };
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+async function computeSkillChangeSummary(
+  absoluteTarget: string,
+  skill: SkillSourceRecord,
+): Promise<SkillChangeSummary> {
+  const added: string[] = [];
+  const updated: string[] = [];
+  const unchanged: string[] = [];
+  const expectedRelatives = new Set(skill.files.map((entry) => entry.relative));
+
+  for (const file of skill.files) {
+    const existingPath = path.join(absoluteTarget, ...file.relative.split("/"));
+    const stat = await lstatOrNull(existingPath);
+    if (!stat) {
+      added.push(file.relative);
+      continue;
+    }
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      updated.push(file.relative);
+      continue;
+    }
+    const existingContent = await readFile(existingPath, "utf8");
+    if (existingContent === file.content) {
+      unchanged.push(file.relative);
+    } else {
+      updated.push(file.relative);
+    }
+  }
+  const removed = (await listPrunableSkillFiles(absoluteTarget)).filter(
+    (rel) => !expectedRelatives.has(rel),
+  );
+  return {
+    added: added.sort(compareUtf8Paths),
+    updated: updated.sort(compareUtf8Paths),
+    unchanged: unchanged.sort(compareUtf8Paths),
+    removed: removed.sort(compareUtf8Paths),
+  };
+}
+
+function emptyChangeSummary(): SkillChangeSummary {
+  return { added: [], updated: [], unchanged: [], removed: [] };
+}
+
+function formatDriftInline(drift: SkillDriftSummary): string {
+  const parts: string[] = [];
+  if (drift.modified.length > 0) parts.push(`modified: ${drift.modified.join(", ")}`);
+  if (drift.missing.length > 0) parts.push(`missing: ${drift.missing.join(", ")}`);
+  if (drift.extra.length > 0) parts.push(`extra: ${drift.extra.join(", ")}`);
+  return parts.join("; ");
+}
+
+function hashNormalizedText(content: string): string {
+  return createHash("sha256")
+    .update(content.replace(/\r\n/gu, "\n"), "utf8")
+    .digest("hex");
+}
+
+async function readPackageVersion(): Promise<string> {
+  const manifestPath = path.join(packageRoot(), "package.json");
+  const parsed = JSON.parse(await readFile(manifestPath, "utf8")) as { version?: unknown };
+  return typeof parsed.version === "string" && parsed.version.trim()
+    ? parsed.version.trim()
+    : "0.0.0";
 }
 
 function resolveRequestedSkills(
@@ -434,25 +783,44 @@ function assertExistingSkillDirectory(
   }
 }
 
-async function listPrunableSkillFiles(skillDir: string): Promise<string[]> {
-  const out: string[] = [];
+async function listManagedSkillEntries(
+  skillDir: string,
+): Promise<Array<{ relative: string; absolute: string; isSymlink: boolean }>> {
+  const out: Array<{ relative: string; absolute: string; isSymlink: boolean }> = [];
   async function walk(currentDir: string, depth: number): Promise<void> {
     const entries = await readdir(currentDir, { withFileTypes: true });
     for (const entry of entries) {
-      if (depth === 0 && entry.name.toLowerCase() === SKILL_LOCAL_DIR) {
-        // Never descend into, modify, or prune the reserved project-local adapter slot.
+      if (
+        depth === 0 &&
+        (entry.name.toLowerCase() === SKILL_LOCAL_DIR ||
+          entry.name.toLowerCase() === SKILL_PROVENANCE_FILE)
+      ) {
         continue;
       }
       const fullPath = path.join(currentDir, entry.name);
-      if (entry.isDirectory()) {
+      if (entry.isSymbolicLink()) {
+        out.push({
+          relative: path.relative(skillDir, fullPath).split(path.sep).join("/"),
+          absolute: fullPath,
+          isSymlink: true,
+        });
+      } else if (entry.isDirectory()) {
         await walk(fullPath, depth + 1);
       } else {
-        out.push(path.relative(skillDir, fullPath).split(path.sep).join("/"));
+        out.push({
+          relative: path.relative(skillDir, fullPath).split(path.sep).join("/"),
+          absolute: fullPath,
+          isSymlink: false,
+        });
       }
     }
   }
   await walk(skillDir, 0);
-  return out.sort(compareUtf8Paths);
+  return out.sort((left, right) => compareUtf8Paths(left.relative, right.relative));
+}
+
+async function listPrunableSkillFiles(skillDir: string): Promise<string[]> {
+  return (await listManagedSkillEntries(skillDir)).map((entry) => entry.relative);
 }
 
 async function listLocalSkillFiles(skillDir: string): Promise<string[]> {
@@ -552,7 +920,12 @@ async function loadPackagedSkills(): Promise<SkillSourceRecord[]> {
         relative: path.relative(sourceDir, absolute).split(path.sep).join("/"),
       }))
       .sort((left, right) => compareUtf8Paths(left.relative, right.relative));
-    const files: Array<{ relative: string; content: string; bytes: number }> = [];
+    const files: Array<{
+      relative: string;
+      content: string;
+      bytes: number;
+      sha256: string;
+    }> = [];
     let totalBytes = 0;
     for (const file of allFiles) {
       if (isReservedSkillLocalPath(file.relative)) {
@@ -561,12 +934,19 @@ async function loadPackagedSkills(): Promise<SkillSourceRecord[]> {
           `packaged_skill_reserved_local_path:${dirName}/${file.relative}`,
         );
       }
+      if (isSkillProvenancePath(file.relative)) {
+        throw new CliCommandError(
+          CLI_EXIT_CODES.internal,
+          `packaged_skill_reserved_provenance_path:${dirName}/${file.relative}`,
+        );
+      }
       const buffer = await readFile(file.absolute);
       const content = buffer.toString("utf8");
       files.push({
         relative: file.relative,
         content,
         bytes: buffer.byteLength,
+        sha256: hashNormalizedText(content),
       });
       totalBytes += buffer.byteLength;
     }

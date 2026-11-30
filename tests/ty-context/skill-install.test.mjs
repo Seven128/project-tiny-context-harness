@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInit } from "../../packages/ty-context/dist/lib/init.js";
 import {
+  SKILL_PROVENANCE_FILE,
   installPackagedSkills,
   isReservedSkillLocalPath,
+  isSkillProvenancePath,
   listPackagedSkills,
   updatePackagedSkills,
 } from "../../packages/ty-context/dist/lib/skills.js";
@@ -30,7 +32,7 @@ async function fixture(t) {
   return root;
 }
 
-test("all 5 packaged skills have valid frontmatter, local/ adapter protocol, no upstream local/ files, and zero broken internal links", async () => {
+test("all 5 packaged skills have valid frontmatter, local/ adapter protocol, no reserved upstream files, and zero broken internal links", async () => {
   const result = await listPackagedSkills(repository);
   assert.deepEqual(
     result.skills.map((skill) => skill.name),
@@ -40,8 +42,8 @@ test("all 5 packaged skills have valid frontmatter, local/ adapter protocol, no 
     assert.ok(skill.description.length > 20, `${skill.name} description`);
     assert.ok(skill.files.includes("SKILL.md"), `${skill.name} SKILL.md`);
     assert.ok(
-      skill.files.every((file) => !isReservedSkillLocalPath(file)),
-      `${skill.name} must not ship files under local/`,
+      skill.files.every((file) => !isReservedSkillLocalPath(file) && !isSkillProvenancePath(file)),
+      `${skill.name} must not ship files under local/ or ${SKILL_PROVENANCE_FILE}`,
     );
     const skillRoot = path.join(
       repository,
@@ -64,149 +66,214 @@ test("all 5 packaged skills have valid frontmatter, local/ adapter protocol, no 
   }
 });
 
-test("skill install supports dry-run, fail-closed collision, and overwrite preserving local/**", async (t) => {
+test("unmanaged same-name project skill is never misreported as managed or overwritten/pruned by skill update", async (t) => {
   const root = await fixture(t);
+  const pkgVersion = JSON.parse(
+    await readFile(path.join(repository, "packages/ty-context/package.json"), "utf8"),
+  ).version;
 
-  const beforeList = await listPackagedSkills(root, { target: ".agents/skills" });
-  assert.ok(beforeList.skills.every((skill) => !skill.installed && skill.local_files.length === 0));
+  // Reproduce consumer repo with a private project-authored solution-research skill (no provenance manifest).
+  const privateDir = path.join(root, ".agents/skills/solution-research");
+  await mkdir(path.join(privateDir, "agents"), { recursive: true });
+  await mkdir(path.join(privateDir, "local"), { recursive: true });
+  await writeFile(path.join(privateDir, "SKILL.md"), "# 项目私有方案调研 Skill\n");
+  await writeFile(path.join(privateDir, "agents/openai.yaml"), "display_name: Private Research\n");
+  await writeFile(path.join(privateDir, "local/notes.md"), "keep me\n");
 
-  const dryRun = await installPackagedSkills(root, {
-    names: ["solution-research", "handoff"],
-    target: ".agents/skills",
-    dry_run: true,
-  });
-  assert.equal(dryRun.dry_run, true);
-  assert.deepEqual(
-    dryRun.results.map((entry) => [entry.name, entry.action]),
-    [
-      ["solution-research", "planned"],
-      ["handoff", "planned"],
-    ],
-  );
-  const afterDryRun = await listPackagedSkills(root, { target: ".agents/skills" });
-  assert.ok(afterDryRun.skills.every((skill) => !skill.installed));
+  const listed = await listPackagedSkills(root, { target: ".agents/skills" });
+  const sr = listed.skills.find((entry) => entry.name === "solution-research");
+  assert.equal(sr?.state, "unmanaged");
+  assert.equal(sr?.installed, false);
+  assert.equal(sr?.installed_version, undefined);
+  assert.deepEqual(sr?.local_files, ["local/notes.md"]);
 
-  const installed = await installPackagedSkills(root, {
-    names: ["solution-research"],
-    target: ".agents/skills",
-  });
-  assert.equal(installed.results[0].action, "installed");
+  // Bulk update (both default and --overwrite) MUST skip unmanaged directories untouched.
+  for (const overwrite of [false, true]) {
+    const bulk = await updatePackagedSkills(root, {
+      target: ".agents/skills",
+      overwrite,
+    });
+    assert.deepEqual(bulk.results, []);
+    assert.deepEqual(bulk.skipped_unmanaged, ["solution-research"]);
+    assert.equal(await readFile(path.join(privateDir, "SKILL.md"), "utf8"), "# 项目私有方案调研 Skill\n");
+    assert.equal(
+      await readFile(path.join(privateDir, "agents/openai.yaml"), "utf8"),
+      "display_name: Private Research\n",
+    );
+  }
 
-  const skillDir = path.join(root, ".agents/skills/solution-research");
-  const skillFile = path.join(skillDir, "SKILL.md");
-  const extraFile = path.join(skillDir, "stale.md");
-  const localAdapter = path.join(skillDir, "local/adapter.md");
-  const localNested = path.join(skillDir, "local/nested/budgets.md");
-  await writeFile(skillFile, "# Custom local edit\n");
-  await writeFile(extraFile, "stale\n");
-  await mkdir(path.dirname(localNested), { recursive: true });
-  await writeFile(localAdapter, "# Project-specific research adapter\n");
-  await writeFile(localNested, "budget = 500\n");
+  // Explicit skill update MUST fail closed even with --overwrite.
+  for (const overwrite of [false, true]) {
+    await assert.rejects(
+      updatePackagedSkills(root, {
+        names: ["solution-research"],
+        target: ".agents/skills",
+        overwrite,
+      }),
+      /skill_unmanaged/,
+    );
+    assert.equal(
+      await readFile(path.join(privateDir, "agents/openai.yaml"), "utf8"),
+      "display_name: Private Research\n",
+    );
+  }
 
-  const withLocalList = await listPackagedSkills(root, { target: ".agents/skills" });
-  const srInfo = withLocalList.skills.find((entry) => entry.name === "solution-research");
-  assert.deepEqual(srInfo?.local_files, ["local/adapter.md", "local/nested/budgets.md"]);
-
+  // Plain skill install fails closed with explicit unmanaged diagnostic.
   await assert.rejects(
     installPackagedSkills(root, {
       names: ["solution-research"],
       target: ".agents/skills",
     }),
-    /skill_already_exists/,
+    /skill_already_exists_unmanaged/,
   );
-  assert.equal(await readFile(skillFile, "utf8"), "# Custom local edit\n");
 
-  const overwritten = await installPackagedSkills(root, {
+  // Explicit takeover dry-run shows exact files to add/update/remove and preserved local/.
+  const dryTakeover = await installPackagedSkills(root, {
+    names: ["solution-research"],
+    target: ".agents/skills",
+    overwrite: true,
+    dry_run: true,
+  });
+  assert.equal(dryTakeover.results[0].previous_state, "unmanaged");
+  assert.deepEqual(dryTakeover.results[0].changes.updated, ["SKILL.md"]);
+  assert.deepEqual(dryTakeover.results[0].changes.added, ["references/full-cost-framework.md"]);
+  assert.deepEqual(dryTakeover.results[0].changes.removed, ["agents/openai.yaml"]);
+  assert.deepEqual(dryTakeover.results[0].preserved_local, ["local/notes.md"]);
+  // Dry-run wrote nothing.
+  assert.equal(await readFile(path.join(privateDir, "SKILL.md"), "utf8"), "# 项目私有方案调研 Skill\n");
+
+  // Explicit skill install --overwrite takes over, writes provenance, prunes stale non-local file, preserves local/.
+  const takenOver = await installPackagedSkills(root, {
     names: ["solution-research"],
     target: ".agents/skills",
     overwrite: true,
   });
-  assert.equal(overwritten.results[0].action, "overwritten");
-  assert.deepEqual(overwritten.results[0].preserved_local, [
+  assert.equal(takenOver.results[0].action, "overwritten");
+  assert.equal(takenOver.results[0].previous_state, "unmanaged");
+  assert.deepEqual(takenOver.results[0].changes.removed, ["agents/openai.yaml"]);
+  assert.deepEqual(takenOver.results[0].preserved_local, ["local/notes.md"]);
+  assert.match(await readFile(path.join(privateDir, "SKILL.md"), "utf8"), /# Solution research/);
+  await assert.rejects(readFile(path.join(privateDir, "agents/openai.yaml")), { code: "ENOENT" });
+  assert.equal(await readFile(path.join(privateDir, "local/notes.md"), "utf8"), "keep me\n");
+
+  const afterTakeover = await listPackagedSkills(root, { target: ".agents/skills" });
+  const managedSr = afterTakeover.skills.find((entry) => entry.name === "solution-research");
+  assert.equal(managedSr?.state, "managed");
+  assert.equal(managedSr?.installed, true);
+  assert.equal(managedSr?.installed_version, pkgVersion);
+});
+
+test("managed skill tracks provenance across CRLF, detects drift as managed-modified, and protects edits unless --overwrite", async (t) => {
+  const root = await fixture(t);
+
+  const installed = await installPackagedSkills(root, {
+    names: ["solution-research", "handoff"],
+    target: ".agents/skills",
+  });
+  assert.equal(installed.results[0].action, "installed");
+  assert.equal(installed.results[0].previous_state, "available");
+
+  const skillDir = path.join(root, ".agents/skills/solution-research");
+  const skillFile = path.join(skillDir, "SKILL.md");
+  const refFile = path.join(skillDir, "references/full-cost-framework.md");
+  const extraFile = path.join(skillDir, "stale.md");
+  const localAdapter = path.join(skillDir, "local/adapter.md");
+  const localNested = path.join(skillDir, "local/nested/budgets.md");
+  const customSkillFile = path.join(root, ".agents/skills/my-project-skill/SKILL.md");
+
+  await mkdir(path.dirname(localNested), { recursive: true });
+  await mkdir(path.dirname(customSkillFile), { recursive: true });
+  await writeFile(localAdapter, "# Project-specific research adapter\n");
+  await writeFile(localNested, "budget = 500\n");
+  await writeFile(customSkillFile, "# Unrelated custom skill\n");
+
+  // Windows CRLF conversion on upstream files must NOT trigger false-positive managed-modified.
+  const originalSkill = await readFile(skillFile, "utf8");
+  await writeFile(skillFile, originalSkill.replace(/\r?\n/g, "\r\n"));
+  const crlfList = await listPackagedSkills(root, { target: ".agents/skills" });
+  const crlfSr = crlfList.skills.find((entry) => entry.name === "solution-research");
+  assert.equal(crlfSr?.state, "managed");
+  assert.equal(crlfSr?.drift, undefined);
+
+  // Clean managed update succeeds without --overwrite and leaves unrelated skills + local/ intact.
+  const cleanUpdate = await updatePackagedSkills(root, { target: ".agents/skills" });
+  assert.deepEqual(
+    cleanUpdate.results.map((entry) => [entry.name, entry.action]),
+    [
+      ["handoff", "updated"],
+      ["solution-research", "updated"],
+    ],
+  );
+  assert.deepEqual(cleanUpdate.skipped_unmanaged, []);
+  assert.deepEqual(cleanUpdate.skipped_modified, []);
+  assert.equal(await readFile(customSkillFile, "utf8"), "# Unrelated custom skill\n");
+
+  // Introduce all 3 drift classes: modified upstream, missing upstream, extra non-local file.
+  await writeFile(skillFile, "# Custom local edit\n");
+  await unlink(refFile);
+  await writeFile(extraFile, "extra user file\n");
+
+  const modifiedList = await listPackagedSkills(root, { target: ".agents/skills" });
+  const modSr = modifiedList.skills.find((entry) => entry.name === "solution-research");
+  assert.equal(modSr?.state, "managed-modified");
+  assert.deepEqual(modSr?.drift, {
+    modified: ["SKILL.md"],
+    missing: ["references/full-cost-framework.md"],
+    extra: ["stale.md"],
+  });
+
+  // Bulk update without --overwrite updates clean handoff and skips modified solution-research safely.
+  const safeBulk = await updatePackagedSkills(root, { target: ".agents/skills" });
+  assert.deepEqual(safeBulk.results.map((entry) => entry.name), ["handoff"]);
+  assert.equal(safeBulk.skipped_modified.length, 1);
+  assert.equal(safeBulk.skipped_modified[0].name, "solution-research");
+  assert.equal(await readFile(skillFile, "utf8"), "# Custom local edit\n");
+  assert.equal(await readFile(extraFile, "utf8"), "extra user file\n");
+
+  // Explicit update without --overwrite fails closed.
+  await assert.rejects(
+    updatePackagedSkills(root, {
+      names: ["solution-research"],
+      target: ".agents/skills",
+    }),
+    /skill_modified/,
+  );
+
+  // Explicit update with --overwrite refreshes upstream, restores missing ref, prunes stale.md, preserves local/**.
+  const forcedUpdate = await updatePackagedSkills(root, {
+    names: ["solution-research"],
+    target: ".agents/skills",
+    overwrite: true,
+  });
+  assert.equal(forcedUpdate.results[0].action, "updated");
+  assert.equal(forcedUpdate.results[0].previous_state, "managed-modified");
+  assert.deepEqual(forcedUpdate.results[0].changes.added, ["references/full-cost-framework.md"]);
+  assert.deepEqual(forcedUpdate.results[0].changes.updated, ["SKILL.md"]);
+  assert.deepEqual(forcedUpdate.results[0].changes.removed, ["stale.md"]);
+  assert.deepEqual(forcedUpdate.results[0].preserved_local, [
     "local/adapter.md",
     "local/nested/budgets.md",
   ]);
   assert.match(await readFile(skillFile, "utf8"), /# Solution research/);
+  assert.match(await readFile(refFile, "utf8"), /cost/i);
   await assert.rejects(readFile(extraFile), { code: "ENOENT" });
   assert.equal(await readFile(localAdapter, "utf8"), "# Project-specific research adapter\n");
   assert.equal(await readFile(localNested, "utf8"), "budget = 500\n");
+
+  // Provenance manifest exists and skill returns to clean managed state.
+  const provenance = JSON.parse(
+    await readFile(path.join(skillDir, SKILL_PROVENANCE_FILE), "utf8"),
+  );
+  assert.equal(provenance.skill, "solution-research");
+  assert.equal(provenance.managed_by, "project-tiny-context-harness");
+  const afterForced = await listPackagedSkills(root, { target: ".agents/skills" });
+  assert.equal(
+    afterForced.skills.find((entry) => entry.name === "solution-research")?.state,
+    "managed",
+  );
 });
 
-test("skill update refreshes installed skills only, preserves local/** and unrelated project skills", async (t) => {
-  const root = await fixture(t);
-
-  const emptyUpdate = await updatePackagedSkills(root, { target: ".agents/skills" });
-  assert.deepEqual(emptyUpdate.results, []);
-  assert.deepEqual(emptyUpdate.skipped_not_installed, EXPECTED_SKILLS);
-
-  await installPackagedSkills(root, {
-    names: ["design-resource", "handoff"],
-    target: ".agents/skills",
-  });
-
-  const designDir = path.join(root, ".agents/skills/design-resource");
-  const customSkillFile = path.join(root, ".agents/skills/my-project-skill/SKILL.md");
-  await mkdir(path.join(designDir, "local/sub"), { recursive: true });
-  await mkdir(path.dirname(customSkillFile), { recursive: true });
-  await writeFile(path.join(designDir, "SKILL.md"), "# Outdated upstream\n");
-  await writeFile(path.join(designDir, "references/obsolete.md"), "old\n");
-  await writeFile(path.join(designDir, "local/adapter.md"), "# Starward adapter\n");
-  await writeFile(path.join(designDir, "local/sub/tokens.md"), "tokens\n");
-  await writeFile(customSkillFile, "# Unrelated custom skill\n");
-
-  const dryUpdate = await updatePackagedSkills(root, {
-    target: ".agents/skills",
-    dry_run: true,
-  });
-  assert.equal(dryUpdate.dry_run, true);
-  assert.deepEqual(
-    dryUpdate.results.map((entry) => [entry.name, entry.action, entry.preserved_local]),
-    [
-      ["design-resource", "planned", ["local/adapter.md", "local/sub/tokens.md"]],
-      ["handoff", "planned", []],
-    ],
-  );
-  assert.equal(await readFile(path.join(designDir, "SKILL.md"), "utf8"), "# Outdated upstream\n");
-
-  const updated = await updatePackagedSkills(root, { target: ".agents/skills" });
-  assert.deepEqual(
-    updated.results.map((entry) => [entry.name, entry.action]),
-    [
-      ["design-resource", "updated"],
-      ["handoff", "updated"],
-    ],
-  );
-  assert.deepEqual(updated.skipped_not_installed, [
-    "development-execution",
-    "durable-goal",
-    "solution-research",
-  ]);
-  assert.match(await readFile(path.join(designDir, "SKILL.md"), "utf8"), /# UI\/UX design and design resources/);
-  await assert.rejects(readFile(path.join(designDir, "references/obsolete.md")), { code: "ENOENT" });
-  assert.equal(await readFile(path.join(designDir, "local/adapter.md"), "utf8"), "# Starward adapter\n");
-  assert.equal(await readFile(path.join(designDir, "local/sub/tokens.md"), "utf8"), "tokens\n");
-  assert.equal(await readFile(customSkillFile, "utf8"), "# Unrelated custom skill\n");
-
-  await assert.rejects(
-    updatePackagedSkills(root, {
-      names: ["durable-goal"],
-      target: ".agents/skills",
-    }),
-    /skill_not_installed/,
-  );
-
-  const cliUpdate = spawnSync(
-    process.execPath,
-    [cli, "skill", "update", "design-resource", "--target", ".agents/skills", "--json"],
-    { cwd: root, encoding: "utf8", windowsHide: true },
-  );
-  assert.equal(cliUpdate.status, 0, cliUpdate.stderr);
-  const parsed = JSON.parse(cliUpdate.stdout);
-  assert.equal(parsed.results.length, 1);
-  assert.deepEqual(parsed.results[0].preserved_local, ["local/adapter.md", "local/sub/tokens.md"]);
-});
-
-test("skill CLI rejects unknown names, escaping targets, and symlink targets", async (t) => {
+test("skill CLI rejects unknown names, uninstalled explicit updates, escaping targets, and symlink targets", async (t) => {
   const root = await fixture(t);
 
   const listCli = spawnSync(
@@ -215,7 +282,17 @@ test("skill CLI rejects unknown names, escaping targets, and symlink targets", a
     { cwd: root, encoding: "utf8", windowsHide: true },
   );
   assert.equal(listCli.status, 0, listCli.stderr);
-  assert.equal(JSON.parse(listCli.stdout).skills.length, 5);
+  const parsedList = JSON.parse(listCli.stdout);
+  assert.equal(parsedList.skills.length, 5);
+  assert.ok(parsedList.skills.every((entry) => entry.state === "available"));
+
+  const notInstalledUpdate = spawnSync(
+    process.execPath,
+    [cli, "skill", "update", "handoff"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.notEqual(notInstalledUpdate.status, 0);
+  assert.match(notInstalledUpdate.stderr, /skill_not_installed/);
 
   const badName = spawnSync(
     process.execPath,
