@@ -32,7 +32,7 @@ triggers = ["context model", "design resource references", "controlling sources"
 path = "project_context/areas/harness-package/contracts/workflow-contract.md"
 role = "contract"
 read_policy = "on-demand"
-summary = "Short AGENTS.md development contract boundaries and optional design-resource skill scope"
+summary = "Short AGENTS.md development contract boundaries"
 owns = [
   ".agents/ty-context-managed/agents/**",
   "packages/ty-context/src/lib/doctor.ts",
@@ -44,19 +44,17 @@ triggers = ["workflow contract", "development contract", "adopted design impleme
 path = "project_context/areas/harness-package/contracts/package-managed-surfaces.md"
 role = "contract"
 read_policy = "on-demand"
-summary = "Managed asset sync, init/sync boundaries, optional design-resource Skill packaging, and schema-4 retirement"
+summary = "Managed asset sync, init/sync boundaries, skill command retirement, and schema-4 retirement"
 owns = [
-  ".agents/ty-context-managed/skills/**",
+  ".agents/ty-context-managed/**",
   "packages/ty-context/source-mappings.yaml",
   "packages/ty-context/src/lib/init.ts",
   "packages/ty-context/src/lib/sync-engine.ts",
-  "packages/ty-context/src/lib/skills.ts",
-  "packages/ty-context/src/commands/skill.ts",
   "packages/ty-context/src/lib/upgrade.ts",
   "packages/ty-context/src/lib/retirement-*.ts",
   "packages/ty-context/src/lib/package-source.ts",
 ]
-triggers = ["package managed surfaces", "optional skills", "design resource distribution", "Stitch MCP"]
+triggers = ["package managed surfaces", "design resource distribution", "skill retirement"]
 
 [[context]]
 path = "project_context/areas/harness-package/contracts/temporary-content-governance.md"

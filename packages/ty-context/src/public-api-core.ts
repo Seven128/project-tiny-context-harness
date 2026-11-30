@@ -21,14 +21,3 @@ export {
 } from "./lib/context-mutation/mutation-recovery.js";
 export { runExportContext } from "./lib/context-export.js";
 export { runSourcePackExport } from "./lib/source-pack-export.js";
-export {
-  SKILL_LOCAL_DIR,
-  SKILL_PROVENANCE_FILE,
-  SKILL_MANAGED_BY,
-  SKILL_PROVENANCE_SCHEMA,
-  isReservedSkillLocalPath,
-  isSkillProvenancePath,
-  listPackagedSkills,
-  installPackagedSkills,
-  updatePackagedSkills,
-} from "./lib/skills.js";

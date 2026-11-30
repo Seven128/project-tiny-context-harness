@@ -30,17 +30,3 @@ export type {
   ContextMoveInput,
   ContextMoveResult,
 } from "./lib/context-move/context-move-types.js";
-export type {
-  SkillInstallState,
-  SkillDriftSummary,
-  SkillProvenanceManifest,
-  SkillChangeSummary,
-  PackagedSkillInfo,
-  SkillListResult,
-  SkillInstallOptions,
-  SkillUpdateOptions,
-  SkillInstallItemResult,
-  SkillInstallResult,
-  SkippedModifiedSkill,
-  SkillUpdateResult,
-} from "./lib/skills.js";

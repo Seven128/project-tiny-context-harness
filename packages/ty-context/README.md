@@ -1,8 +1,8 @@
 # Tiny Context
 
-Tiny Context is a lightweight, repo-native glue layer for coding agents. It provides **durable project memory** (`project_context/**`), an **ultra-compact startup contract** (`AGENTS.md`, ~500 tokens), **progressive L1 discovery**, and **5 opt-in workflow skills** for the full R&D lifecycle.
+Tiny Context is a lightweight, repo-native glue layer for coding agents. It provides **durable project memory** (`project_context/**`), an **ultra-compact startup contract** (`AGENTS.md`, ~500 tokens), and **progressive L1 discovery**—without bundling workflow opinions or role skills into your repository.
 
-- **Source version**: `0.13.1` | **Schema**: `5` (`upgrade-required` from schema 4)
+- **Source version**: `0.14.0` | **Schema**: `5` (`upgrade-required` from schema 4)
 - **Specs & Guides**: [Product Spec](https://github.com/Seven128/project-tiny-context-harness/blob/main/PROJECT_SPEC.md) · [Design Principles](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/DESIGN_PRINCIPLES.md) · [Agent Surface Recipes](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/agent-surface-recipes.md) · [Design Resources](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/design-resources.md) · [Migration Notes](https://github.com/Seven128/project-tiny-context-harness/blob/main/packages/ty-context/migrations/README.md) · [中文说明](https://github.com/Seven128/project-tiny-context-harness/blob/main/README.zh-CN.md)
 
 ## Quick Start
@@ -67,28 +67,13 @@ triggers = ["payment recovery"]
 
 Write `summary` as **scope** (what the doc owns), not volatile details, and bind `owns` to **directory/module prefixes** so routine edits never churn L1 metadata.
 
-## Optional Workflow Skills (Progressive L2/L3)
+## Companion Workflow Skills (Decoupled in 0.14.0)
 
-The package ships **5 opt-in workflow skills** covering the end-to-end R&D lifecycle without bloating `AGENTS.md` or imposing mandatory gates:
+Tiny Context intentionally stays focused on **repo-bound project memory** (`AGENTS.md` managed block + `project_context/**` + `context.toml` + `validate-context`/`doctor`). Cross-project R&D workflow skills (`solution-research`, `design-resource`, `durable-goal`, `development-execution`, `handoff`) were decoupled in `0.14.0` into the standalone global plugin **`project-workflow-skills`** so reusable methodology is installed once globally (read-only) rather than vendored into every consumer repo, while project-specific rules stay in thin repo-local `.agents/workflow/<skill>.md` adapters.
 
-| Skill | Role in lifecycle | On-demand L3 references |
-| --- | --- | --- |
-| `solution-research` | First-principles problem framing, 3 distinct options, counter-evidence, and full lifecycle cost | `full-cost-framework.md` |
-| `design-resource` | UI/UX reasoning, repo-native interactive prototypes (with annotation overlay), delta revisions, scoped adoption, optional Stitch | `design-reasoning.md`, `design-method.md`, `visual-language.md`, `patterns.md`, `motion.md`, `adoption.md`, `stitch.md` |
-| `durable-goal` | Upfront task index, full requirements, unique actionable plan, strict plan-change authorization, hard stop before execution | `technical-implementation.md` |
-| `handoff` | Post-research/design plan settlement, mid-dev session handoff, bounded cleanup, copy-ready continuation prompt | `host-modes.md` |
-| `development-execution` | Proactive 3-stage verify-and-fix loop, symptom-driven diagnostics, module/batch discipline, engineering & runtime boundaries | `engineering-boundaries.md`, `runtime-verification.md` |
-
-Install only the skills your project wants (defaults to `<harness-root>/skills`, refuses to overwrite existing project skills without `--overwrite`), and put project-specific paths, tools, or rules inside `<skill>/local/` (e.g., `local/adapter.md`) so future upstream refreshes never clobber local customizations:
-
-```sh
-npx --no-install ty-context skill list [--target .agents/skills] [--json]
-npx --no-install ty-context skill install solution-research durable-goal handoff [--target .agents/skills]
-npx --no-install ty-context skill install --all [--target .agents/skills] [--dry-run]
-npx --no-install ty-context skill update [--target .agents/skills] [--dry-run]
-```
-
-Installed skills remain **project-owned** and record provenance in `.ty-context-skill.json` so `skill list` and `skill update` distinguish `managed`, `managed-modified`, and `unmanaged` directories: `init`, `sync`, and `upgrade` never auto-install or overwrite them, `skill update` fails closed on `unmanaged` directories and skips/refuses `managed-modified` skills unless `--overwrite` is explicit, and both `skill update` and `skill install --overwrite` strictly preserve `<skill>/local/**` untouched. See [docs/design-resources.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/design-resources.md) for repo-native design resource adoption and Skill composition details.
+- `ty-context skill` is retired in `0.14.0` and exits non-zero with migration guidance.
+- Upgrading from `0.13.x` is `sync-only`: `init`, `sync`, and `upgrade` **never delete** any existing project skills directory.
+- See [docs/design-resources.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/design-resources.md) for declaring repo-native design resources via `ty-context-controlling-source`.
 
 ## Safe File Maintenance
 

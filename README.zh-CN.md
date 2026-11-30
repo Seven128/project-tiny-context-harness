@@ -1,8 +1,8 @@
 # Tiny Context
 
-Tiny Context 是一个轻量、仓库原生的 Coding Agent 上下文胶水层：提供**持久项目记忆**（`project_context/**`）、**极薄常驻启动契约**（`AGENTS.md`，约 500 tokens）、**L1 渐进式发现**，以及 **5 个按需安装的全流程研发 Skill**。
+Tiny Context 是一个轻量、仓库原生的 Coding Agent 上下文胶水层：专注提供**持久项目记忆**（`project_context/**`）、**极薄常驻启动契约**（`AGENTS.md`，约 500 tokens）与 **L1 渐进式发现**，不向业务仓库捆绑研发流程或角色 Skill。
 
-当前源码版本 **0.13.1**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。延伸阅读：[英文 README](README.md) · [产品规格](PROJECT_SPEC.md) · [设计原则](docs/DESIGN_PRINCIPLES.md) · [多宿主接入](docs/agent-surface-recipes.md) · [设计资源指南](docs/design-resources.md) · [迁移说明](packages/ty-context/migrations/README.md)。
+当前源码版本 **0.14.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。延伸阅读：[英文 README](README.md) · [产品规格](PROJECT_SPEC.md) · [设计原则](docs/DESIGN_PRINCIPLES.md) · [多宿主接入](docs/agent-surface-recipes.md) · [设计资源指南](docs/design-resources.md) · [迁移说明](packages/ty-context/migrations/README.md)。
 
 ## 快速开始
 
@@ -31,24 +31,12 @@ npx --no-install ty-context context inspect project_context/global.md
 
 CLI 可选，无 CLI 时直接读取 `project_context/global.md` 与 `project_context/context.toml` 即可；解析失败视为不完整而非空集。
 
-## 5 个可选通用研发流程 Skill（按需安装）
+## 配套工作流 Skill（已在 0.14.0 解耦拆出）
 
-包内随附 5 个按 L2/L3 渐进拆分的通用 Skill，覆盖从调研到交付的完整研发链，且全部为可选安装、不强绑流程门禁：
+Tiny Context 专注仓库级记忆胶水层（`AGENTS.md` 托管块 + `project_context/**` + `context.toml` + `validate-context`/`doctor`）。跨项目复用的 5 套通用研发流程 Skill（`solution-research`、`design-resource`、`durable-goal`、`development-execution`、`handoff`）已从 `0.14.0` 起拆出至独立的全局只读插件 **`project-workflow-skills`**，按需在用户全局安装一次即可跨项目复用，业务仓库只保留极薄的 `.agents/workflow/<skill>.md` 适配文件。
 
-- **`solution-research`（方案调研）**：问题定义核查、第一性原理根因、先澄清再比 3 版实质差异方案、历史溯源/跨领域/反证推演与 5 维完整成本核算。
-- **`design-resource`（UI/UX 设计与设计资源）**：仓库原生本地交互稿（默认带轻量批注浮层）、目标推理/视觉症状反查/配色架构/模式/动效精华、改动增量摘要、共享组件连续性、按范围采用，Stitch 降级为可选适配器。
-- **`durable-goal`（前期方案与持久化准备）**：建唯一索引/完整要求/唯一可实施技术方案（含存量改造对照表）后停在待实施确认点；严格方案修改授权边界与真实产品歧义提问跳过机制。
-- **`handoff`（方案整理与跨对话交接）**：区分“调研/设计定案增量落方案”与“日常切对话保存进度+有限清理（真删已完成计划段）”，生成可复制续作提示词（含宿主模式参考如 Antigravity `/goal` / `/swarm`）。
-- **`development-execution`（通用开发执行）**：代码→主动拉起本地服务与目标运行态验证→真实环境升级三阶闭环、按症状选最小区分证据、模块/批量纪律与工程/运行时验证红线。
-
-```sh
-npx --no-install ty-context skill list [--target .agents/skills] [--json]
-npx --no-install ty-context skill install solution-research durable-goal handoff [--target .agents/skills]
-npx --no-install ty-context skill install --all [--target .agents/skills] [--dry-run]
-npx --no-install ty-context skill update [--target .agents/skills] [--dry-run]
-```
-
-默认安装到 `<harness-root>/skills`，安装时写出 `.ty-context-skill.json` 来源元数据以区分 `managed` / `managed-modified` / `unmanaged` 状态；已存在同名目录默认拒绝覆盖（需显式 `--overwrite`）。已安装的 Skill 归项目所有，`init`、`sync`、`upgrade` 均不会自动安装或覆盖它们。项目专属路径、工具链与定制约束统一放在 `<skill>/local/`（如 `local/adapter.md`）：执行 `ty-context skill update` 时对未受管目录（`unmanaged`）与被改过的受管目录（`managed-modified`）均默认 fail-closed 保护，仅安全刷新干净的 `managed` Skill（或显式 `--overwrite` 刷新 `managed-modified`），并严格保留 `<skill>/local/**` 原样不动。
+- `ty-context skill` 在 `0.14.0` 已退役（调用会明确报错并指引至 `project-workflow-skills`）。
+- 既有 `0.13.x` 消费仓升至 `0.14.0` 为 `sync-only`，`init`、`sync`、`upgrade` **绝不自动删除**仓库中任何已有 Skill 目录。
 
 ## 维护、校验与预算告警
 

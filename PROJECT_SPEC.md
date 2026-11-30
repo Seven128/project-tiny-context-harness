@@ -10,11 +10,11 @@ Keep difficult-to-recover goals, non-goals, responsibilities, dependency and lif
 
 Default reading starts with global.md and project-declared selections. Catalog owns selection, progressive L1 indexing (`summary` and `owns` path patterns via `context list --index` and `context for`) and diagnostics; direct file reading works without CLI/network installation. Areas and workspace organization remain optional and sparse. Relevant dependencies expand reading, never authorization to edit.
 
-## Development contract and optional skills
+## Development contract
 
-The always-on startup block in `AGENTS.md` stays ultra-compact (~2 KB / ~500 tokens): progressive Context discovery, first-principles & evidence-calibrated judgment, authorization/honesty boundaries, and single-owner durable memory maintenance. No mandatory plans, design handoffs, model checkpoints, delegation or machine Gates are imposed.
+The always-on startup block in `AGENTS.md` stays ultra-compact (~2 KB / ~500 tokens): progressive Context discovery, first-principles & evidence-calibrated judgment, authorization/honesty boundaries, and single-owner durable memory maintenance. No mandatory plans, design handoffs, model checkpoints, delegation, bundled workflow skills, or machine Gates are imposed.
 
-Projects that want structured, reusable engineering procedures can opt in to 5 progressive workflow Skills shipped in the package (`solution-research`, `design-resource`, `durable-goal`, `handoff`, `development-execution`) via `ty-context skill list`, `ty-context skill install`, and `ty-context skill update`. Installed skills remain project-owned and are never auto-installed or overwritten by `init`, `sync`, or `upgrade`; each skill reserves a project-owned `local/` adapter slot (`<skill>/local/**`) that upstream updates strictly preserve untouched.
+Reusable cross-project R&D workflow skills live outside this package (for example in the standalone `project-workflow-skills` global plugin) rather than being vendored into consumer repositories by `ty-context`. `ty-context skill` is retired in `0.14.0` with explicit migration diagnostics; `init`, `sync`, and `upgrade` never install or delete project-owned skill directories.
 
 ## Maintenance and migration
 

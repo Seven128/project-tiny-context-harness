@@ -2,7 +2,7 @@
 
 This repository maintains project-tiny-context-harness and the ty-context CLI. Its supported product is Minimal Context plus a short development contract, with safe maintenance tools.
 
-Retain init, sync, explicit upgrade, doctor, validate-context, Context list (--default/--index), for, inspect, create, register, move, transaction, skill list/install, package source sync/check and useful exports. Retire workflow profiles, Long-Task/composite/delivery commands, design-authority/resource commands, route rankings and package source-line gates. Retired command diagnostics must fail rather than return weakened success.
+Retain init, sync, explicit upgrade, doctor, validate-context, Context list (--default/--index), for, inspect, create, register, move, transaction, package source sync/check and useful exports. Retire workflow profiles, bundled workflow skills (`ty-context skill`, decoupled into `project-workflow-skills` in 0.14.0), Long-Task/composite/delivery commands, design-authority/resource commands, route rankings and package source-line gates. Retired command diagnostics must fail rather than return weakened success.
 
 New projects need only startup instructions, Harness config, project_context/global.md and context.toml. Architecture, Areas, verification files and design documents are optional. No fixed Context headings, truth-by-keyword checks or task progress requirements. Defaults comprise global and explicit project selections; dependencies expand reads without expanding edit authority.
 

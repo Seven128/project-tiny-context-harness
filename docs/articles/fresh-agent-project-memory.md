@@ -20,7 +20,7 @@ Architecture docs, sparse Areas/workspaces, verification notes and adopted desig
 
 - **`AGENTS.md`** stays compact (short startup contract + project-local hard boundaries).
 - **`project_context/**`** gives each durable fact a clear single owner readable offline without any CLI.
-- **Optional design-resource methods** (`assets/skills/design-resource/`) stay outside the default startup path and are opted into only when needed.
+- **Design resources and external workflow skills** stay outside `project_context/**` and outside the default startup path; Context records only adopted pointers and boundaries.
 
 ## Why Drop Heavy Stage Ceremony?
 

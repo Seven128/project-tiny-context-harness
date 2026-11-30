@@ -43,7 +43,7 @@ Visual and interactive design artifacts (sources, references, prototypes, assets
 
 - **Candidate ≠ Preferred direction ≠ Adopted requirement**: adoption is explicit and scoped; partial adoption replaces only its scope and preserves remaining valid references.
 - **Preserve non-visual authority**: visual references never silently override business, data, accessibility or platform constraints; stale rules never silently negate an authorized design change.
-- **Separate implementation from authoring**: ordinary UI fixes reuse existing adopted resources and compare actual target-runtime results without invoking a design generator or starting a new adoption cycle. Repo-native interactive prototype delivery, distilled UI/UX craft, and optional Stitch import live in the opt-in `design-resource` Skill—alongside `solution-research`, `durable-goal`, `handoff`, and `development-execution`—which projects can install selectively via `ty-context skill install`, compose, or replace locally.
+- **Separate implementation from authoring**: ordinary UI fixes reuse existing adopted resources and compare actual target-runtime results without invoking a design generator or starting a new adoption cycle. Reusable cross-project design and R&D workflow skills belong in an independent global plugin (such as `project-workflow-skills`) with thin repo-local adapters, rather than being vendored into consumer repositories by Tiny Context.
 
 ## 6. Fail-Closed File Safety and Honest Recovery Boundaries
 

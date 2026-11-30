@@ -1,7 +1,0 @@
-dependencies:
-  tools:
-    - type: "mcp"
-      value: "stitch"
-      description: "Optional Google Stitch MCP (used only when explicitly importing or generating via Stitch)"
-      transport: "streamable_http"
-      url: "https://stitch.googleapis.com/mcp"

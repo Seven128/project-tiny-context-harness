@@ -1,7 +1,7 @@
 {
   "name": "project-tiny-context-harness",
-  "version": "0.13.1",
-  "description": "Lightweight repo-native context glue for coding agents: durable project memory, ultra-compact startup contract, L1 progressive discovery, and 5 opt-in workflow skills.",
+  "version": "0.14.0",
+  "description": "Lightweight repo-native context glue for coding agents: durable project memory, ultra-compact startup contract, and L1 progressive discovery.",
   "license": "MIT",
   "author": "Seven128",
   "homepage": "https://github.com/Seven128/project-tiny-context-harness#readme",

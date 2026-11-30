@@ -12,7 +12,7 @@ const tests=[
  "context-move.test.mjs","context-move-markdown-links.test.mjs","context-inspect.test.mjs",
  "context-manifest-parser.test.mjs","context-manifest-hardening.test.mjs","context-manifest-lossless-patch.test.mjs",
  "context-markdown-analysis.test.mjs","export-context.test.mjs","export-source-pack.test.mjs",
- "harness-root.test.mjs","package-source.test.mjs","skill-install.test.mjs","retirement-legacy.test.mjs","tarball-consumer.test.mjs",
+ "harness-root.test.mjs","package-source.test.mjs","retirement-legacy.test.mjs","tarball-consumer.test.mjs",
  "validators.test.mjs","sync-init-doctor.test.mjs","context-doctor.test.mjs","minimal-context-sample.test.mjs"
 ];
 const concurrency=Math.min(8,Math.max(4,os.availableParallelism()));

@@ -5,7 +5,6 @@ import { doctor } from "./doctor.js";
 import { exportContext } from "./export-context.js";
 import { init } from "./init.js";
 import { packageSource } from "./package-source.js";
-import { skill } from "./skill.js";
 import { sync } from "./sync.js";
 import { upgrade } from "./upgrade.js";
 import { validate } from "./validate.js";
@@ -37,7 +36,11 @@ export const commands: Record<string, CommandHandler> = {
   upgrade,
   doctor,
   context,
-  skill,
+  skill: () => {
+    throw new Error(
+      "skill is retired in 0.14.0. Tiny Context focuses strictly on durable project memory and the short startup contract; reusable workflow skills moved to the standalone global plugin (project-workflow-skills). Existing project skills are never deleted by init, sync, or upgrade.",
+    );
+  },
   "export-context": exportContext,
   validate,
   "validate-context": (args) => validate(["validate-context", ...args]),
@@ -75,9 +78,6 @@ export function help(): void {
   context register --path <path> --role <role> [--apply]
   context move --from <path> --to <path> [--apply]
   context transaction status|rollback|complete
-  skill list [--target <dir>] [--json]    List packaged optional workflow skills and state
-  skill install <name...|--all> [options] Copy optional skills into project skills folder
-  skill update [<name...>|--all] [opts]   Refresh managed packaged skills (preserves local/)
   validate-context                       Check structure and explicitly declared local dependencies
   export-context                         Export temporary project information
   package sync-source|check-source        Maintain canonical/package source parity
