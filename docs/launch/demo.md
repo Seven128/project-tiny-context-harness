@@ -61,18 +61,20 @@ If the agent skips these facts, stop and improve the generated Context or README
 $ npm install --save-dev project-tiny-context-harness@latest
 
 $ npx --no-install ty-context init
-created AGENTS.md
+created .agent/config.yaml
 created project_context/context.toml
 created project_context/global.md
-created project_context/architecture.md
-created project_context/areas/main.md
-created project_context/areas/main/verification.md
-sync changed=15 skipped=0 blocked=0
+sync changed=1 skipped=0 blocked=0
 init complete
 
-$ npx --no-install ty-context validate-context
-loaded project_context/context.toml with 1 area(s) and 0 context node(s)
-Minimal Context validation passed
+$ npx --no-install ty-context context for packages/ty-context/src/lib/init.ts
+Matched Context owners (2):
+  project_context/areas/harness-package/contracts/package-managed-surfaces.md [on-demand; owns:packages/ty-context/src/lib/init.ts] (~558t)
+  project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t)
+
+$ npx --no-install ty-context doctor
+Harness schema: 5
+Default body files: 3; bytes: 5619 (~1405 est. tokens)
 ```
 
 ## Demo Media

@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="528" viewBox="0 0 1200 528" role="img" aria-label="Progressive Context Loading L0 to L3 Architecture">
+  <rect x="1" y="1" width="1198" height="526" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Top Agent Session Bar -->
+  <text x="36" y="49" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="800" fill="#0F172A">Progressive Loading (L0 → L3)</text>
+  <rect x="338" y="30" width="118.4" height="28" rx="14" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="397.2" y="48.5" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1E3A8A">Claude Code</text>
+    <rect x="466.4" y="30" width="68" height="28" rx="14" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="500.4" y="48.5" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1E3A8A">Codex</text>
+    <rect x="544.4" y="30" width="76.4" height="28" rx="14" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="582.6" y="48.5" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1E3A8A">Cursor</text>
+    <rect x="630.8" y="30" width="118.4" height="28" rx="14" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="690" y="48.5" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1E3A8A">Antigravity</text>
+    <rect x="759.1999999999999" y="30" width="110" height="28" rx="14" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="814.1999999999999" y="48.5" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1E3A8A">Gemini CLI</text>
+    <rect x="879.1999999999999" y="30" width="93.2" height="28" rx="14" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="925.8" y="48.5" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1E3A8A">OpenCode</text>
+  <line x1="36" y1="76" x2="1164" y2="76" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- Vertical flow rail -->
+  <line x1="54" y1="76" x2="54" y2="417" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="4 4"/>
+  
+  <!-- L0 -->
+  <circle cx="54" cy="141" r="22" fill="rgba(5,150,105,0.10)" stroke="#059669" stroke-width="1.8"/>
+  <text x="54" y="146" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="800" fill="#059669">L0</text>
+  <line x1="76" y1="141" x2="98" y2="141" stroke="#059669" stroke-width="1.8"/>
+
+  <rect x="98" y="102" width="1066" height="78" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+  <rect x="98" y="102" width="5" height="78" rx="2.5" fill="#059669"/>
+
+  <text x="122" y="131" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1E293B">AGENTS.md (managed block)</text>
+  <rect x="492" y="114" width="290" height="23" rx="11.5" fill="rgba(5,150,105,0.10)"/>
+  <text x="637" y="129.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="0.4" fill="#059669">ALWAYS LOADED · ~500 TOKENS</text>
+
+  <text x="1142" y="130" text-anchor="end" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#475569">Rarely changes</text>
+
+  <text x="122" y="159" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#475569">Context read/write contract, first-principles &amp; evidence calibration, authorization boundaries</text>
+
+  <!-- L1 -->
+  <circle cx="54" cy="233" r="22" fill="rgba(2,132,199,0.10)" stroke="#0284C7" stroke-width="1.8"/>
+  <text x="54" y="238" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="800" fill="#0284C7">L1</text>
+  <line x1="76" y1="233" x2="98" y2="233" stroke="#0284C7" stroke-width="1.8"/>
+
+  <rect x="98" y="194" width="1066" height="78" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+  <rect x="98" y="194" width="5" height="78" rx="2.5" fill="#0284C7"/>
+
+  <text x="122" y="223" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1E293B">project_context/context.toml</text>
+  <rect x="492" y="206" width="290" height="23" rx="11.5" fill="rgba(2,132,199,0.10)"/>
+  <text x="637" y="221.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="0.4" fill="#0284C7">DETERMINISTIC MAP · COMPACT INDEX</text>
+
+  <text x="1142" y="222" text-anchor="end" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#475569">Topology shifts</text>
+
+  <text x="122" y="251" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#475569">areas, summary &amp; owns path globs — ty-context context for &lt;file&gt; routes directly without embeddings</text>
+
+  <!-- L2 -->
+  <circle cx="54" cy="325" r="22" fill="rgba(79,70,229,0.10)" stroke="#4F46E5" stroke-width="1.8"/>
+  <text x="54" y="330" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="800" fill="#4F46E5">L2</text>
+  <line x1="76" y1="325" x2="98" y2="325" stroke="#4F46E5" stroke-width="1.8"/>
+
+  <rect x="98" y="286" width="1066" height="78" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+  <rect x="98" y="286" width="5" height="78" rx="2.5" fill="#4F46E5"/>
+
+  <text x="122" y="315" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1E293B">project_context/**/*.md</text>
+  <rect x="492" y="298" width="290" height="23" rx="11.5" fill="rgba(79,70,229,0.10)"/>
+  <text x="637" y="313.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="0.4" fill="#4F46E5">ON-DEMAND MEMORY · LOADED PER HIT</text>
+
+  <text x="1142" y="314" text-anchor="end" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#475569">Settled decisions</text>
+
+  <text x="122" y="343" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#475569">Durable goals, non-goals, ownership boundaries, settled decisions with rationale, test entrypoints</text>
+
+  <!-- L3 -->
+  <circle cx="54" cy="417" r="22" fill="rgba(217,119,6,0.10)" stroke="#D97706" stroke-width="1.8"/>
+  <text x="54" y="422" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="800" fill="#D97706">L3</text>
+  <line x1="76" y1="417" x2="98" y2="417" stroke="#D97706" stroke-width="1.8"/>
+
+  <rect x="98" y="378" width="1066" height="78" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+  <rect x="98" y="378" width="5" height="78" rx="2.5" fill="#D97706"/>
+
+  <text x="122" y="407" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1E293B">Code, tests &amp; controlling-source files</text>
+  <rect x="492" y="390" width="290" height="23" rx="11.5" fill="rgba(217,119,6,0.10)"/>
+  <text x="637" y="405.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="0.4" fill="#D97706">GROUND TRUTH · READ ON DEMAND</text>
+
+  <text x="1142" y="406" text-anchor="end" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#475569">Every iteration</text>
+
+  <text x="122" y="435" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" fill="#475569">Exact implementation values, API contracts, adopted design prototypes referenced via HTML comment</text>
+
+  <!-- Verified Footer Measurement -->
+  <rect x="36" y="472" width="1128" height="38" rx="10" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="56" y="495.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600" fill="#475569"><tspan fill="#059669">Measured on this repo:</tspan> 10 memory docs (~4,296 tokens total) → <tspan fill="#1E293B">ty-context context for init.ts</tspan> loads 2 matched owners (<tspan fill="#0284C7">~1,025 tokens, 24%</tspan>) · Offline-first</text>
+</svg>

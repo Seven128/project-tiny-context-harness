@@ -8,13 +8,14 @@ const NPM_PACKAGE_URL = "https://www.npmjs.com/package/project-tiny-context-harn
 const NPM_LATEST_URL = "https://registry.npmjs.org/project-tiny-context-harness/latest";
 const GITHUB_API_ROOT = "https://api.github.com";
 
-const DESCRIPTION = "Minimal project memory and validation harness for AI coding agents.";
+const DESCRIPTION = "Repo-native project memory for coding agents (Claude Code, Codex, Cursor, Antigravity) — ~500-token AGENTS.md & L0-L3 path routing.";
 const TOPICS = [
   "ai-agents",
   "coding-agent",
   "codex",
   "claude-code",
   "cursor",
+  "antigravity",
   "gemini-cli",
   "opencode",
   "agent-context",
@@ -24,11 +25,11 @@ const TOPICS = [
   "project-memory",
   "agent-memory",
   "ai-coding",
+  "llm-agents",
   "developer-tools",
   "developer-productivity",
   "cli",
-  "ty-context",
-  "workflow"
+  "ty-context"
 ];
 
 function parseArgs(argv) {

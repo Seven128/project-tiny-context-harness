@@ -17,7 +17,7 @@ https://github.com/Seven128/project-tiny-context-harness
 Description:
 
 ```text
-Minimal project memory and validation harness for AI coding agents.
+Repo-native project memory for coding agents (Claude Code, Codex, Cursor, Antigravity) — ~500-token AGENTS.md & L0-L3 path routing.
 ```
 
 Homepage after `project-tiny-context-harness` is published on npm:
@@ -34,6 +34,7 @@ coding-agent
 codex
 claude-code
 cursor
+antigravity
 gemini-cli
 opencode
 agent-context
@@ -43,11 +44,11 @@ agents-md
 project-memory
 agent-memory
 ai-coding
+llm-agents
 developer-tools
 developer-productivity
 cli
 ty-context
-workflow
 ```
 
 ## Manual UI Path
@@ -55,7 +56,7 @@ workflow
 1. Open `https://github.com/Seven128/project-tiny-context-harness`.
 2. In the right-hand About box, choose the settings gear or edit control.
 3. Set Website to `https://www.npmjs.com/package/project-tiny-context-harness`.
-4. Keep the description as `Minimal project memory and validation harness for AI coding agents.`
+4. Keep the description as `Repo-native project memory for coding agents (Claude Code, Codex, Cursor, Antigravity) — ~500-token AGENTS.md & L0-L3 path routing.`
 5. Keep topics aligned with the list above.
 6. Save changes.
 7. Run `npm run launch:strict-external`.

@@ -1,67 +1,257 @@
-# Tiny Context
+<div align="center">
 
-Tiny Context 是一个轻量、仓库原生的 Coding Agent 上下文胶水层：专注提供**持久项目记忆**（`project_context/**`）、**极薄常驻启动契约**（`AGENTS.md`，约 500 tokens）与 **L1 渐进式发现**，不向业务仓库捆绑研发流程或角色 Skill。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/hero-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/hero-light.svg" />
+  <img alt="Tiny Context — 留住持久项目记忆，砍掉多余流程仪式" src="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/hero-dark.svg" width="100%" />
+</picture>
 
-当前源码版本 **0.14.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。延伸阅读：[英文 README](README.md) · [产品规格](PROJECT_SPEC.md) · [设计原则](docs/DESIGN_PRINCIPLES.md) · [多宿主接入](docs/agent-surface-recipes.md) · [设计资源指南](docs/design-resources.md) · [迁移说明](packages/ty-context/migrations/README.md)。
+<br />
 
-## 快速开始
+[![npm version](https://img.shields.io/npm/v/project-tiny-context-harness?style=flat-square&color=10b981&label=npm)](https://www.npmjs.com/package/project-tiny-context-harness)
+[![Package CI](https://img.shields.io/github/actions/workflow/status/Seven128/project-tiny-context-harness/package.yml?branch=main&style=flat-square&label=CI)](https://github.com/Seven128/project-tiny-context-harness/actions/workflows/package.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Seven128/project-tiny-context-harness/badge)](https://scorecard.dev/viewer/?uri=github.com/Seven128/project-tiny-context-harness)
+[![Node.js >=24](https://img.shields.io/node/v/project-tiny-context-harness?style=flat-square&color=38bdf8)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/github/license/Seven128/project-tiny-context-harness?style=flat-square&color=6366f1)](LICENSE)
+[![GitHub Stars](https://img.shields.io/github/stars/Seven128/project-tiny-context-harness?style=flat-square&color=f59e0b)](https://github.com/Seven128/project-tiny-context-harness/stargazers)
 
-需要 Node.js 24+。安装所需版本后执行：
+<p>
+  <a href="#30-秒快速开始">快速开始</a> ·
+  <a href="#核心机制四层渐进式加载l0--l3">工作原理</a> ·
+  <a href="#零安装直接看真实示例">真实示例</a> ·
+  <a href="#与其他方案的区别">方案对比</a> ·
+  <a href="#文档导航">文档导航</a> ·
+  <a href="README.md">English README</a>
+</p>
+
+</div>
+
+---
+
+## 为什么需要 Tiny Context？
+
+Coding Agent 在单次长对话里很强，但一开新会话，几乎总会撞上三个经典痛点：
+
+- **`AGENTS.md` / `CLAUDE.md` 越写越肿**：把架构、模块规则、踩坑记录全塞进一个入口文件，不仅每次启动白白烧掉大量 Token，还容易撞上宿主截断上限（如 24 KB）。
+- **新会话反复失忆**：每次重开对话，Agent 又重新猜一遍非目标、模块边界、已拍板的技术取舍和正确的测试命令。
+- **多工具规则立刻漂移**：团队里同时用 Claude Code、Codex、Cursor、Antigravity，规则散落在 `.cursor/rules`、`CLAUDE.md`、`GEMINI.md` 里，改一处忘三处。
+
+**Tiny Context** 用仓库里最朴素的 Markdown + TOML 解决这三件事——**无向量库、无后台常驻进程、无 LLM API 调用、无流程框架绑定**：
+
+- **约 500 Token 极薄常驻契约（`AGENTS.md`）**：一份纯文本记忆，跨 **Claude Code、Codex、Cursor、Antigravity、Gemini CLI、OpenCode、Cline、Roo** 通用。
+- **确定性路径路由（`context.toml`）**：改动 `src/payments/refund.ts` 时，只按路径前缀精准命中对应的记忆文档，不依赖向量检索或关键词碰运气。
+- **自带结构校验与 Token 预算巡检（`validate-context` / `doctor`）**：提前抓出断链路径、大小写/Unicode 冲突、超长启动文件（>24 KB）与宿主配置遮蔽。
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/demo-terminal.gif" alt="Tiny Context v0.14.0 命令行演示：init、context list --index、context for、doctor" width="840" />
+</div>
+
+---
+
+## 30 秒快速开始
+
+需要 **Node.js 24+**。安装为开发依赖并初始化：
 
 ```sh
 npm install --save-dev project-tiny-context-harness
 npx --no-install ty-context init
 ```
 
-默认仅创建 **4 个文件**：`AGENTS.md`、`.agent/config.yaml`、`project_context/global.md`、`project_context/context.toml`。不自动安装架构文档、Area、设计系统、Skill、Hook、Makefile 或 CI。已有仓库追加 `--adopt`；指定宿主目录（如 Antigravity 的 `.agents`，或 `.codex`/`.claude`/`.cursor`）传 `--harness-folder <path>`。
+默认 `init` **只生成 4 个干净文件**——绝不往业务仓库里强塞 Skill、Hook、Makefile、CI 或重型研发流程：
 
-## 四层渐进式加载（L0 → L3）
-
-- **L0 常驻契约（`AGENTS.md` 托管块，~500 tokens）**：只保留最核心的 Context 读写契约、第一性原理与证据客观校准、授权与诚实边界，几乎不变。
-- **L1 轻量路由地图（`context.toml` 中的 `summary`、`owns`、`areas`）**：只写粗粒度职责范围与目录前缀，仅模块拓扑变化时更新。
-- **L2 单点 Owner（`project_context/**/*.md`）**：按需加载，保存已拍板的目标、非目标、边界、决策理由与入口。
-- **L3 外部权威源（代码、测试、`ty-context-controlling-source` 声明的设计原型/规范）**：日常迭代高频变化，按需读取。
-
-```sh
-npx --no-install ty-context context list --default [--json]
-npx --no-install ty-context context list --index [--json]
-npx --no-install ty-context context for src/payments/refund.ts [--query "recovery"] [--with-defaults] [--json]
-npx --no-install ty-context context inspect project_context/global.md
+```text
+.agent/config.yaml            # Harness 元数据（schema 5）
+AGENTS.md                     # 约 505 tokens 常驻启动契约（2,021 字节）
+project_context/context.toml  # 可选 L1 路由地图（areas、summary、owns）
+project_context/global.md     # 项目目标、非目标与核心入口
 ```
 
-CLI 可选，无 CLI 时直接读取 `project_context/global.md` 与 `project_context/context.toml` 即可；解析失败视为不完整而非空集。
-
-## 配套工作流 Skill（已在 0.14.0 解耦拆出）
-
-Tiny Context 专注仓库级记忆胶水层（`AGENTS.md` 托管块 + `project_context/**` + `context.toml` + `validate-context`/`doctor`）。跨项目复用的 5 套通用研发流程 Skill（`solution-research`、`design-resource`、`durable-goal`、`development-execution`、`handoff`）已从 `0.14.0` 起拆出至独立的全局只读插件 **`project-workflow-skills`**，按需在用户全局安装一次即可跨项目复用，业务仓库只保留极薄的 `.agents/workflow/<skill>.md` 适配文件。
-
-- `ty-context skill` 在 `0.14.0` 已退役（调用会明确报错并指引至 `project-workflow-skills`）。
-- 既有 `0.13.x` 消费仓升至 `0.14.0` 为 `sync-only`，`init`、`sync`、`upgrade` **绝不自动删除**仓库中任何已有 Skill 目录。
-
-## 维护、校验与预算告警
+### 适配已有仓库与不同 Agent 宿主
 
 ```sh
+# 接入已有仓库
+npx --no-install ty-context init --adopt
+
+# 可选：指定 config.yaml 所在目录（项目记忆始终共用 project_context/**，绝不分裂）
+npx --no-install ty-context init --harness-folder .agents    # Antigravity (AGY)
+npx --no-install ty-context init --harness-folder .claude    # Claude Code
+npx --no-install ty-context init --harness-folder .codex     # Codex
+npx --no-install ty-context init --harness-folder .cursor    # Cursor
+npx --no-install ty-context init --harness-folder .gemini    # Gemini CLI
+npx --no-install ty-context init --harness-folder .opencode  # OpenCode / Cline / Roo
+```
+
+> **立刻验证体感**：往 `project_context/global.md` 写 5–10 行真实目标、禁区和验证命令，新开一个 Agent 对话发这句：
+>
+> ```text
+> 先读取 AGENTS.md 和 project_context/**，在提任何代码改动前，先总结本项目的目标、非目标、边界与验证命令。
+> ```
+
+---
+
+## 核心机制：四层渐进式加载（L0 → L3）
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/architecture-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/architecture-light.svg" />
+  <img alt="Tiny Context L0 到 L3 四层渐进式加载架构图" src="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/architecture-dark.svg" width="100%" />
+</picture>
+</div>
+
+| 层级 | 载体 | 成本与变化频率 | 职责 |
+| --- | --- | --- | --- |
+| **L0** | `AGENTS.md` 托管块 | ~500 tokens · 几乎不变 | Context 读写契约、第一性原理与证据客观校准、授权与诚实边界 |
+| **L1** | `project_context/context.toml` | 极薄地图 · 仅模块拓扑变化时更新 | 通过 `areas`、`summary`、`owns` 实现确定性路径路由 |
+| **L2** | `project_context/**/*.md` | 命中才加载 · 拍板决策时更新 | 项目目标、非目标、边界、决策理由与可复现验证入口 |
+| **L3** | 代码、测试与权威设计源 | 按需读取 · 每次迭代都在变 | 精确实现值、接口规范与 `ty-context-controlling-source` 声明的设计原型 |
+
+### 确定性发现（CLI 可选，离线直接可读）
+
+以下是本仓库实测的真实 CLI 输出：
+
+```sh
+$ npx --no-install ty-context context list --index
+Default Context (3 files, 5619 bytes, ~1405 tokens):
+  project_context/architecture.md [default_file] (~516t)
+  project_context/areas/harness-package.md [default_area; root=packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
+  project_context/global.md [core] (~423t)
+On-demand Context (7 files):
+  project_context/areas/harness-package/contracts/package-managed-surfaces.md [contract; owns=.agents/ty-context-managed/**,packages/ty-context/source-mappings.yaml,+5] (~558t) — Managed asset sync, init/sync boundaries, skill command retirement, and schema-4 retirement
+  ...
+```
+
+当 Agent 准备修改 `packages/ty-context/src/lib/init.ts` 时，路径路由精准命中 **仅 2 份归属文档（约 1,025 tokens / 全库 4,296 tokens，仅加载 24%）**：
+
+```sh
+$ npx --no-install ty-context context for packages/ty-context/src/lib/init.ts
+Matched Context owners (2):
+  project_context/areas/harness-package/contracts/package-managed-surfaces.md [on-demand; owns:packages/ty-context/src/lib/init.ts] (~558t) — Managed asset sync, init/sync boundaries, skill command retirement, and schema-4 retirement
+  project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
+```
+
+所有查询命令均支持 `--json`；不装 CLI 时，Agent 和人类也能直接阅读 `project_context/global.md` 与 `project_context/context.toml`。清单非法时返回非零退出码，解析失败一律视为不完整而非空集。
+
+### 极简 `project_context/context.toml` 示例
+
+```toml
+default_files = ["project_context/architecture.md"]
+
+[[areas]]
+id = "payments"
+root = "src/payments"
+context = "project_context/areas/payments.md"
+kind = "service"
+summary = "支付生命周期、账本边界与渠道约束"
+
+[[context]]
+path = "project_context/areas/payments/recovery.md"
+role = "domain"
+read_policy = "on-demand"
+summary = "幂等键、Webhook 重试上限与清算恢复规则"
+owns = ["src/payments/recovery/**", "src/payments/webhooks/**"]
+triggers = ["payment recovery"]
+```
+
+`summary` 只写**职责范围**（不抄易变细节），`owns` 绑定**目录/模块前缀**，日常改代码几乎不需要维护 L1 元数据。
+
+---
+
+## 零安装直接看真实示例
+
+- **本仓库自身实战**：[AGENTS.md](AGENTS.md) · [project_context/global.md](project_context/global.md) · [project_context/context.toml](project_context/context.toml)
+- **独立最小示例仓**：[examples/minimal-context-sample/](examples/minimal-context-sample/) — 一个“只建议标签、绝不自动修改 GitHub 标签”的小服务示例（[完整演练说明](docs/examples/fresh-agent-recovery.md)）。
+
+---
+
+## 与其他方案的区别
+
+| 常见做法 | 它的核心职责 | Tiny Context 如何配合 / 互补 |
+| --- | --- | --- |
+| **只写一个 `AGENTS.md`** | 启动指令与硬规则 | 把 `AGENTS.md` 压在 ~500 tokens，把持久项目事实拆入可路由、单点负责的 `project_context/**`。 |
+| **各家宿主规则**（`CLAUDE.md`、`.cursor/rules`、`GEMINI.md`） | 绑定单一工具的偏好设置 | 用一份工具中立的 Git 纯文本记忆打底，宿主入口只放薄指针，避免多份规则漂移。 |
+| **Spec / 研发流程框架** | 阶段计划、角色分工、任务流转 | 互补。Tiny Context 只保存已拍板的持久事实，绝不接管任务进度、角色仪式或流程门禁。 |
+| **代码检索 / LSP / RAG / MCP 记忆** | 符号检索、外部文档、运行时索引 | 互补。Tiny Context 专注代码本身读不出来的人类意图、非目标与“别碰这里”边界，零基础设施、离线可读。 |
+
+更多对比与常见疑问见 [方案对比](docs/comparison.md) 与 [FAQ](docs/faq.md)。
+
+### 我们刻意**不做**什么
+
+- **不做重型工作流或角色引擎**：不强塞阶段门禁、任务树或角色 Skill（跨项目复用的研发流程 Skill 已独立拆至可选配套仓库 [`project-workflow-skills`](https://github.com/Seven128/project-workflow-skills)）。
+- **不引入数据库或后台进程**：仅 4 个轻量纯 JS 解析依赖，读记忆零网络请求、零外部服务。
+- **不替代测试、CI 或人工评审**：`validate-context` 与 `doctor` 只检查结构可恢复性，不证明事实正确、模型服从或提速倍数（详见[评测与证据边界](docs/benchmarking.md)）。
+
+---
+
+## 安全维护、结构校验与预算巡检
+
+```sh
+# 创建、登记、安全移动 Context 文件（默认预览，加 --apply 落盘）
 npx --no-install ty-context context create --path project_context/payments.md --role domain
 npx --no-install ty-context context register --path project_context/payments.md --role domain --summary "支付边界" --owns "src/payments/**" [--apply]
 npx --no-install ty-context context move --from project_context/payments.md --to project_context/billing.md [--apply]
 npx --no-install ty-context context transaction status|complete|rollback
+
+# 仅刷新 AGENTS.md 托管块，完整保留你的正文
 npx --no-install ty-context sync
+
+# 结构校验与默认集 Token 软预算检查
 npx --no-install ty-context validate-context
 npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>]
 ```
 
-- `create` 生成未登记 TODO 草稿；`register` / `move` 默认预览，`--apply` 经 CAS 与可恢复事务（`context-mutation-journal-v3`，恢复兼容 `context-mutation-journal-v2`，无法识别的 `pre-v2` 记录需用匹配版本人工恢复）落盘，无 `--force` 绕过。
-- `sync` 仅刷新 `AGENTS.md` 托管块，保留用户正文，不静默迁移旧 schema。
-- `validate-context` 检查 manifest、路径与 `owns` 安全、Unicode/大小写冲突、front-matter 一致性以及 `<!-- ty-context-controlling-source ... -->` 本地 UTF-8 依赖。
-- `doctor` 提供默认上下文软预算提醒（默认单文件 **6 KB**、总默认集 **16 KB** 及估算 Token），并报告 `AGENTS.override.md`、`GEMINI.md` 并存及 `AGENTS.md` 超过 24,000 字节等可观察条件。
+- **可恢复事务落盘**：`register` / `move` 默认 dry-run；`--apply` 经路径安全检查、CAS 字节校验、无损 manifest 补丁与可恢复事务日志（`context-mutation-journal-v3`，恢复兼容 `context-mutation-journal-v2`，无法识别的 `pre-v2` 记录需用匹配版本人工恢复，无 `--force` 绕过）落盘。
+- **结构校验（`validate-context`）**：校验 manifest、路径与 `owns` 安全、Unicode NFC / 大小写冲突、符号链接边界、front-matter 一致性以及 `<!-- ty-context-controlling-source ... -->` 本地 UTF-8 依赖。
+- **预算与遮蔽告警（`doctor`）**：提供默认上下文软预算提醒（单文件 **6 KB**、总默认集 **16 KB** 及估算 Token），并提示 `AGENTS.md` 超过 24,000 字节、`AGENTS.override.md` 或 `GEMINI.md` 并存风险。
 
-## Schema-4 升级与源码验证
+---
+
+## 文档导航
+
+| 主题 | 文档 |
+| --- | --- |
+| 多宿主接入（Antigravity / Claude Code / Codex / Cursor / Gemini CLI / OpenCode） | [多宿主接入指南](docs/agent-surface-recipes.md) |
+| 已有仓库增量接入 | [已有仓库接入指南](docs/adopt-existing-repo.md) |
+| 方案对比与常见问答 | [方案对比](docs/comparison.md) · [FAQ](docs/faq.md) |
+| 产品规格与设计演进原则 | [产品规格](PROJECT_SPEC.md) · [设计原则](docs/DESIGN_PRINCIPLES.md) |
+| 声明设计原型权威源 | [设计资源指南](docs/design-resources.md) |
+| 评测与证据边界 | [评测边界说明](docs/benchmarking.md) |
+| 更新日志与版本迁移 | [更新日志](CHANGELOG.md) · [迁移说明](packages/ty-context/migrations/README.md) |
+| 可选配套全局工作流插件 | [project-workflow-skills](https://github.com/Seven128/project-workflow-skills) |
+
+---
+
+<details>
+<summary><strong>从 0.13.x / Schema-4 升级、临时导出与源码验证</strong></summary>
+
+<br />
+
+当前源码版本 **0.14.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
+
+### 从 0.13.x 升级（配套工作流 Skill 已解耦拆出）
+
+自 `0.14.0` 起，跨项目复用的 5 套研发流程 Skill（`solution-research`、`design-resource`、`durable-goal`、`development-execution`、`handoff`）已拆出至独立全局插件 [`project-workflow-skills`](https://github.com/Seven128/project-workflow-skills)，业务仓仅保留仓库级记忆与可选薄适配 `.agents/workflow/<skill>.md`。
+
+- `ty-context skill` 在 `0.14.0` 已退役（调用会明确报错并给出迁移指引）。
+- 既有 `0.13.x` 消费仓升至 `0.14.0` 为 `sync-only`，`init`、`sync`、`upgrade` **绝不自动删除**仓库中任何已有 Skill 目录。
+
+### Schema-4（`<= 0.11.0`）显式升级
 
 ```sh
 npx --no-install ty-context upgrade --check
 npx --no-install ty-context upgrade --sessions-stopped
 ```
 
-自动升级支持固定 schema-4（`0.11.0`）基准，未决旧事务须先用兼容的 `0.11.0` CLI 收尾。临时导出见 `ty-context export-context --help`。
+自动升级支持固定 schema-4（`0.11.0`）基准，未决旧事务须先用兼容的 `0.11.0` CLI 收尾。临时脱敏导出见 `ty-context export-context --help`。
 
-源码验证：`npm ci`、`npm run build --workspace project-tiny-context-harness`、`npm test`、`node packages/ty-context/dist/cli.js package sync-source`、`node packages/ty-context/dist/cli.js package check-source`。
+### 源码验证命令
+
+`npm ci`、`npm run build --workspace project-tiny-context-harness`、`npm test`、`node packages/ty-context/dist/cli.js package sync-source`、`node packages/ty-context/dist/cli.js package check-source`。
+
+</details>
+
+---
+
+<div align="center">
+  如果 Tiny Context 帮你的 Coding Agent 少踩了不少重复失忆的坑，欢迎点个 Star，或在 <a href="https://github.com/Seven128/project-tiny-context-harness/discussions">Discussions</a> 分享你的项目里 Agent 最常忘掉的边界事实。
+</div>
