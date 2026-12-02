@@ -14,6 +14,18 @@ Project Tiny Context Harness is intentionally narrow: it owns **durable repo mem
 | Vendor/IDE agent memory | Tool-specific session continuity. | Portable repo-native baseline shared by Antigravity, Codex, Claude Code, Cursor, Gemini CLI, OpenCode and humans. |
 | README / API docs | Human onboarding, reference docs and release notes. | Complementary. Context is the smaller recovery surface an agent reads before editing. |
 
+## Four-Dimension Trade-Off Matrix
+
+Tiny Context is shaped around four linked choices: **narrow non-code project scope** (making module ownership cheap to enumerate), **progressive deterministic L0–L3 read/write**, **soft footprint budgets** on startup/default memory, and **lightweight tool neutrality**. Comparing adjacent options along those exact dimensions:
+
+| Solution | Scope & Enumerability | Lookup & Update Model | Footprint Discipline | Weight & Tool Lock-In |
+| --- | --- | --- | --- | --- |
+| **Tiny Context** | Narrow: settled non-code facts for one repo; small enough to enumerate module `owns` cheaply | Deterministic L0–L3 path routing (`context for` / `--git-diff`) + single-owner updates | Explicit soft budgets (`AGENTS.md` ~500t / 24 KB alert; default body 6 KB/file, 16 KB total) | Lightweight plain Git files + optional CLI; tool-neutral across agents, CI, and editors |
+| **Obsidian / Personal PKM (with or without MCP)** | Broad: personal cross-project vault, research, drafts, and notes mixed together | Divergent wikilinks & search; great human GUI (can even edit `project_context/` locally), weak deterministic module routing | Opposite gravity: encourages accumulation rather than staying thin | Ties native features (`[[wikilinks]]`, plugins, Dataview) to Obsidian; extra setup for teammates/CI |
+| **Single `AGENTS.md` / ad-hoc `docs/`** | Unstructured mix of global rules and module details | All-at-once load (`AGENTS.md`) or manual grep across `docs/`; unclear write owner | No built-in layering or default-body budget checks | Zero dependencies, but bloats or drifts quickly as repo grows |
+| **Heavy Spec / Workflow Kits** (Spec Kit, BMAD, etc.) | Full R&D lifecycle including per-feature PRDs, plans, and task progress | Template-driven multi-file generation; heavy read/write ceremony for routine edits | Accumulates per-task work products; no startup footprint ceiling | Heavy repository scaffolding and workflow lock-in |
+| **Vendor Rules** (`.cursor/rules`, `.claude/rules`) **& RAG / MCP Memory** | Vendor rules focus on coding conventions; RAG covers unbounded/massive corpora | Vendor rules auto-inject per glob; RAG uses probabilistic Top-K search (fast on thousands of docs, may miss differently-worded invariants) | Vendor rules lack cross-tool budget checks; RAG controls retrieved window via Top-K but can surface stale noise | Vendor rules lock to one host; RAG/MCP requires indexing/runtime infrastructure |
+
 ## Choosing By Context Scale
 
 | Context size & query nature | Best fit | Why |

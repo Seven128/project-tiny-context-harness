@@ -36,11 +36,12 @@ Coding Agent 在单次长对话里很强，但一开新会话，几乎总会撞�
 - **新会话反复失忆**：每次重开对话，Agent 又重新猜一遍非目标、模块边界、已拍板的技术取舍和正确的测试命令。
 - **多工具规则立刻漂移**：团队里同时用 Claude Code、Codex、Cursor、Antigravity，规则散落在 `.cursor/rules`、`CLAUDE.md`、`GEMINI.md` 里，改一处忘三处。
 
-**Tiny Context** 用仓库里最朴素的 Markdown + TOML 解决这三件事——**无向量库、无后台常驻进程、无 LLM API 调用、无流程框架绑定**：
+**Tiny Context** 用四条环环相扣的机制解决这些问题——全部落为仓库里最朴素的 Markdown + TOML，**无向量库、无后台常驻进程、无 LLM 调用、无流程绑定**：
 
-- **约 500 Token 极薄常驻契约（`AGENTS.md`）**：一份纯文本记忆，跨 **Claude Code、Codex、Cursor、Antigravity、Gemini CLI、OpenCode、Cline、Roo** 通用。
-- **确定性路径路由（`context.toml`）**：改动 `src/payments/refund.ts` 时，只按路径前缀精准命中对应的记忆文档，不依赖向量检索或关键词碰运气。
-- **自带结构校验与 Token 预算巡检（`validate-context` / `doctor`）**：提前抓出断链路径、大小写/Unicode 冲突、超长启动文件（>24 KB）与宿主配置遮蔽。
+- **内容职责收窄**：只收当前项目研发各阶段拍板后的代码外耐久事实（目标、非目标、选型理由、设计原型入口、模块边界、测试入口——不收个人跨项目笔记和任务进度），文档数天然收敛，可低成本完整枚举模块归属。
+- **渐进式按需读写（L0 → L3）**：约 500 tokens 的 `AGENTS.md` 启动契约 + `context.toml` 的 `owns` 目录前缀确定性路由，改哪块代码只加载对应归属文档，改完还能用 `--git-diff` 反查该更新哪一份。
+- **显式体积与结构约束**：`doctor` 盯住常驻与默认集软预算（单文件 6 KB、默认总集 16 KB、`AGENTS.md` 24 KB 截断告警），`validate-context` 查断链、冲突与设计源指针，防止用久膨胀。
+- **轻量且工具中立**：默认仅 4 个纯文本 Git 文件、CLI 可选，跨 **Claude Code、Codex、Cursor、Antigravity、Gemini CLI、OpenCode、Cline、Roo** 通用；用任何 IDE 甚至拿 Obsidian 打开编辑 `project_context/` 都可以。
 
 <div align="center">
   <img src="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/demo-terminal.gif" alt="Tiny Context v0.14.0 命令行演示：init、context list --index、context for、doctor" width="840" />
@@ -193,7 +194,7 @@ triggers = ["payment recovery"]
 | **各家宿主规则**（`CLAUDE.md`、`.cursor/rules`、`GEMINI.md`） | 绑定单一工具的偏好设置 | 用一份工具中立的 Git 纯文本记忆打底，宿主入口只放薄指针，避免多份规则漂移。 |
 | **Spec / 研发流程框架** | 阶段计划、角色分工、任务流转 | 互补。Tiny Context 只保存已拍板的持久事实，绝不接管任务进度、角色仪式或流程门禁。 |
 | **代码检索 / LSP / RAG / MCP 记忆** | 符号检索、外部文档、运行时索引 | 互补。Tiny Context 专注代码本身读不出来的人类意图、非目标与“别碰这里”边界，零基础设施、离线可读。 |
-| **个人知识库（Obsidian、Notion）** | 跨项目笔记、调研资料、发散双链 | 互补。Obsidian 是随人走的个人书房；Tiny Context 住在具体代码仓里，随 Git 分支/PR 同生共死，并严格控制体积服务冷启动 Agent。 |
+| **个人知识库（Obsidian、Notion）** | 跨项目笔记、调研资料、发散双链 | 互补。人类编辑和跨项目沉淀体验极好（甚至可以直接拿 Obsidian 打开 `project_context/` 写文档），但天生鼓励囤积，缺少单仓范围收敛、`owns` 确定性路由、软体积约束和跨工具 CI 校验。 |
 
 更多对比与常见疑问见 [方案对比](docs/comparison.md) 与 [FAQ](docs/faq.md)。
 

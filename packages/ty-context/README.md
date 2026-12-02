@@ -36,11 +36,12 @@ Coding agents are strong inside one thread, but every fresh session hits the sam
 - **Repeated rediscovery**: every new chat forgets your non-goals, ownership boundaries, settled trade-offs, and exact verification commands.
 - **Drifting per-tool rules**: duplicating project facts across `.cursor/rules`, `CLAUDE.md`, `GEMINI.md`, and `.codex` falls out of sync immediately.
 
-**Tiny Context** fixes this with plain Markdown + TOML files in Git—**no vector database, no background daemon, no LLM calls, and no workflow lock-in**:
+**Tiny Context** solves this with four linked mechanisms—all in plain Markdown + TOML files in Git, with **no vector database, no background daemon, no LLM calls, and no workflow lock-in**:
 
-- **~500-token startup contract (`AGENTS.md`)** that works across **Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode, Cline, and Roo**.
-- **Deterministic path routing (`context.toml`)** so editing `src/payments/refund.ts` pulls in *only* the owning memory docs—not the whole repo's documentation.
-- **Built-in structural checks & token-budget `doctor`** to catch broken paths, case-fold collisions, oversized startup files, and config shadowing before sessions drift.
+- **Narrow content scope**: holds only settled, non-code facts from one repo's R&D lifecycle (goals, non-goals, decision rationale, design-resource pointers, boundaries, test entrypoints—never cross-project notes or task logs), keeping the corpus small enough to enumerate module ownership cheaply.
+- **Progressive L0–L3 read/write**: a ~500-token `AGENTS.md` startup contract plus deterministic `owns` path routing (`context.toml` + `context for` / `--git-diff`) so agents load only matching owners and know which single file to update.
+- **Explicit footprint discipline**: `doctor` guards startup/default soft budgets (6 KB/file, 16 KB default total, 24 KB `AGENTS.md` cap alert) and `validate-context` checks structural paths and collisions.
+- **Lightweight & tool-neutral**: 4 plain Git files on init, works offline across **Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode, Cline, and Roo**, and leaves you free to edit the Markdown in any IDE—or even Obsidian.
 
 <div align="center">
   <img src="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/demo-terminal.gif" alt="Tiny Context v0.14.0 CLI walkthrough: init, context list --index, context for, doctor" width="840" />
@@ -195,7 +196,7 @@ Browse working setups directly on GitHub:
 | **Tool-specific rules** (`CLAUDE.md`, `.cursor/rules`, `GEMINI.md`) | Per-IDE / per-host preferences | One shared, tool-neutral memory layer in Git; host files stay thin pointers instead of drifting copies. |
 | **Spec-first & workflow kits** | Phased plans, roles, task trackers | Complementary. Tiny Context stores settled durable facts—never sprint backlogs, role ceremonies, or task progress. |
 | **Code search / LSP / RAG / MCP memory** | Symbols, retrieval, runtime indexes | Complementary. Tiny Context stores human intent, non-goals, and "do not touch" boundaries that code alone cannot explain—offline and zero-infra. |
-| **Personal PKM (Obsidian, Notion)** | Cross-project notes, research, divergent linking | Complementary. Obsidian is your personal vault across projects; Tiny Context lives inside the repo, moves with Git branches/PRs, and stays strictly budgeted for cold-start agents. |
+| **Personal PKM (Obsidian, Notion)** | Cross-project notes, research, divergent linking | Complementary. Great human vault (you can even open `project_context/` in Obsidian to edit), but built to accumulate across projects rather than enforce single-repo scope, `owns` routing, size budgets, or tool-neutral CI checks. |
 
 See the full [Comparison Guide](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/comparison.md) and [FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md).
 

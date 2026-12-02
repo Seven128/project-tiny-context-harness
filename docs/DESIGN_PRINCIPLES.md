@@ -13,6 +13,13 @@ Tiny Context therefore stays narrow, owning only two responsibilities:
 1. **Durable project memory (`project_context/**`)**: plain-text, repo-native, offline-readable facts held by clear single owners and routed by an optional sparse manifest (`project_context/context.toml`).
 2. **One short development contract (`AGENTS.md` managed block)**: an automatically applicable set of engineering obligations that requires no role workflow, task state machine or completion Gate.
 
+Those two surfaces rest on one tight causal chain of four mechanisms:
+
+- **Narrow content scope**: record only settled, non-code facts from one repository's R&D lifecycle (excluding cross-project notes and task progress). Because scope stays bounded, the corpus naturally remains small enough (a few to a few dozen files) to enumerate module ownership cheaply.
+- **Progressive L0–L3 read/write**: cheap ownership enumeration (`owns` + `summary`) enables deterministic on-demand reading without vector search, and focused single-owner updates (`context for --git-diff`) when durable decisions change.
+- **Explicit footprint discipline**: advisory `doctor` soft budgets on always-on L0 (`AGENTS.md` ~500 tokens / 24 KB cap warning) and default L2 files (6 KB per file / 16 KB total default body) curb silent bloat.
+- **Lightweight & tool-neutral**: plain Git files with an optional CLI—zero vector DB, zero daemon, no lock-in to a specific editor (you can even edit `project_context/**` in Obsidian or any IDE) or coding-agent host.
+
 ## 2. Epistemic Separation
 
 A reliable repository memory depends on keeping four kinds of information distinct:
