@@ -81,6 +81,19 @@ npx --no-install ty-context init --harness-folder .gemini    # Gemini CLI
 npx --no-install ty-context init --harness-folder .opencode  # OpenCode / Cline / Roo
 ```
 
+### 非 Node 仓库，或不想往 `package.json` 加依赖？
+
+Tiny Context **本质上是零依赖的 Git 纯文本协议，CLI 只是可选的工程护栏**——Python / Go / Rust / Java 仓库完全不需要为此建 `package.json`：
+
+- **零安装离线使用**：直接在仓库放 `AGENTS.md`、`project_context/global.md`、`project_context/context.toml`，任何 Coding Agent 都能直接读取。
+- **按需临时校验（不污染仓库依赖）**：需要跑结构检查、Token 软预算巡检或按 `git diff` 查受影响文档时，直接用 `npx` 单次运行：
+
+```sh
+npx --yes project-tiny-context-harness validate-context
+npx --yes project-tiny-context-harness doctor
+npx --yes project-tiny-context-harness context for --git-diff
+```
+
 > **立刻验证体感**：往 `project_context/global.md` 写 5–10 行真实目标、禁区和验证命令，新开一个 Agent 对话发这句：
 >
 > ```text
@@ -130,7 +143,15 @@ Matched Context owners (2):
   project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
 ```
 
-所有查询命令均支持 `--json`；不装 CLI 时，Agent 和人类也能直接阅读 `project_context/global.md` 与 `project_context/context.toml`。清单非法时返回非零退出码，解析失败一律视为不完整而非空集。
+所有查询命令均支持 `--json`。提交代码或提 PR 前，也可以直接按 `git diff` 反查本次改动命中的 Context Owner，提醒核对边界文档是否需要同步更新：
+
+```sh
+npx --no-install ty-context context for --git-diff        # 工作区 + 未跟踪变更
+npx --no-install ty-context context for --staged          # 仅已暂存变更（适合 pre-commit）
+npx --no-install ty-context context for --base main       # 相对基准分支的改动（适合 CI / PR）
+```
+
+不装 CLI 时，Agent 和人类也能直接阅读 `project_context/global.md` 与 `project_context/context.toml`。清单非法时返回非零退出码，解析失败一律视为不完整而非空集。
 
 ### 极简 `project_context/context.toml` 示例
 
@@ -172,6 +193,7 @@ triggers = ["payment recovery"]
 | **各家宿主规则**（`CLAUDE.md`、`.cursor/rules`、`GEMINI.md`） | 绑定单一工具的偏好设置 | 用一份工具中立的 Git 纯文本记忆打底，宿主入口只放薄指针，避免多份规则漂移。 |
 | **Spec / 研发流程框架** | 阶段计划、角色分工、任务流转 | 互补。Tiny Context 只保存已拍板的持久事实，绝不接管任务进度、角色仪式或流程门禁。 |
 | **代码检索 / LSP / RAG / MCP 记忆** | 符号检索、外部文档、运行时索引 | 互补。Tiny Context 专注代码本身读不出来的人类意图、非目标与“别碰这里”边界，零基础设施、离线可读。 |
+| **个人知识库（Obsidian、Notion）** | 跨项目笔记、调研资料、发散双链 | 互补。Obsidian 是随人走的个人书房；Tiny Context 住在具体代码仓里，随 Git 分支/PR 同生共死，并严格控制体积服务冷启动 Agent。 |
 
 更多对比与常见疑问见 [方案对比](docs/comparison.md) 与 [FAQ](docs/faq.md)。
 
@@ -226,7 +248,7 @@ npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes
 
 <br />
 
-当前源码版本 **0.14.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
+当前源码版本 **0.14.1**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
 
 ### 从 0.13.x 升级（配套工作流 Skill 已解耦拆出）
 

@@ -72,7 +72,7 @@ export function help(): void {
   doctor [--strict]                       Inspect installation and Context diagnostics
   context list --default [--json]         List default body files and selection reasons
   context list --index [--json]           List compact L1 map of all Context files
-  context for [<path>...] [--query <t>]   Resolve owning Context files for paths or terms
+  context for [<path>...] [--git-diff|--staged|--base <ref>] [--query <t>]  Resolve owning Context files
   context inspect <path>                 Inspect a Context owner and references
   context create --path <path> --role <role>
   context register --path <path> --role <role> [--apply]

@@ -225,3 +225,144 @@ test("source repository dogfoods L1 index and path lookup cleanly", () => {
     "project_context/areas/harness-package/contracts/workflow-contract.md",
   );
 });
+
+function runGit(cwd, args) {
+  const res = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    windowsHide: true,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.invalid",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.invalid",
+    },
+  });
+  assert.equal(res.status, 0, `git ${args.join(" ")} failed:\n${res.stdout}\n${res.stderr}`);
+  return res.stdout;
+}
+
+test("context for --git-diff, --staged, and --base resolve owning Context deterministically", async (t) => {
+  const root = await createProgressiveProject(t);
+  await writeFile(path.join(root, "src", "payments", "recovery", "retry.ts"), "export const retries = 3;\n");
+  await writeFile(path.join(root, "src", "auth", "login.ts"), "export const ok = true;\n");
+
+  // Non-git directory fails closed rather than returning empty.
+  const notGit = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--git-diff"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(notGit.status, 5);
+
+  runGit(root, ["init", "-b", "main"]);
+  runGit(root, ["add", "."]);
+  runGit(root, ["commit", "-m", "initial"]);
+
+  // Clean working tree returns 0 with empty changed_paths.
+  const cleanJson = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--git-diff", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(cleanJson.status, 0, cleanJson.stderr);
+  const cleanPayload = JSON.parse(cleanJson.stdout);
+  assert.equal(cleanPayload.complete, true);
+  assert.deepEqual(cleanPayload.git_diff, {
+    mode: "working-tree",
+    base: null,
+    changed_paths: [],
+  });
+  assert.deepEqual(cleanPayload.matches, []);
+
+  // Modify a tracked file and add an untracked file; --git-diff catches both.
+  await writeFile(path.join(root, "src", "payments", "recovery", "retry.ts"), "export const retries = 5;\n");
+  await writeFile(path.join(root, "src", "payments", "webhook-stripe.ts"), "export const stripe = true;\n");
+
+  const workingJson = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--git-diff", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(workingJson.status, 0, workingJson.stderr);
+  const workingPayload = JSON.parse(workingJson.stdout);
+  assert.deepEqual(workingPayload.git_diff.changed_paths, [
+    "src/payments/recovery/retry.ts",
+    "src/payments/webhook-stripe.ts",
+  ]);
+  assert.deepEqual(
+    workingPayload.matches.map((match) => match.entry.path),
+    [
+      "project_context/areas/payments/recovery.md",
+      "project_context/areas/payments.md",
+    ],
+  );
+
+  // Text mode prints scanned count and review reminder.
+  const workingText = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--git-diff"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(workingText.status, 0, workingText.stderr);
+  assert.match(workingText.stdout, /Scanned 2 changed path\(s\) from git diff\./);
+  assert.match(workingText.stdout, /Review these Context owners/);
+
+  // --staged only sees staged files, ignoring unstaged working-tree edits.
+  runGit(root, ["add", "src/payments/webhook-stripe.ts"]);
+  const stagedJson = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--staged", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(stagedJson.status, 0, stagedJson.stderr);
+  const stagedPayload = JSON.parse(stagedJson.stdout);
+  assert.equal(stagedPayload.git_diff.mode, "staged");
+  assert.deepEqual(stagedPayload.git_diff.changed_paths, [
+    "src/payments/webhook-stripe.ts",
+  ]);
+  assert.equal(
+    stagedPayload.matches[0]?.entry.path,
+    "project_context/areas/payments/recovery.md",
+  );
+
+  // --base <ref> resolves committed branch changes against base ref.
+  runGit(root, ["checkout", "-b", "feature/payments"]);
+  runGit(root, ["add", "."]);
+  runGit(root, ["commit", "-m", "update payments"]);
+  const baseJson = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--base", "main", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(baseJson.status, 0, baseJson.stderr);
+  const basePayload = JSON.parse(baseJson.stdout);
+  assert.deepEqual(basePayload.git_diff, {
+    mode: "base",
+    base: "main",
+    changed_paths: [
+      "src/payments/recovery/retry.ts",
+      "src/payments/webhook-stripe.ts",
+    ],
+  });
+  assert.equal(
+    basePayload.matches[0]?.entry.path,
+    "project_context/areas/payments/recovery.md",
+  );
+
+  // Invalid combinations and option-like refs fail cleanly.
+  const comboErr = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--staged", "--base", "main"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(comboErr.status, 2);
+
+  const badRef = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "--base", "--bad"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(badRef.status, 2);
+});

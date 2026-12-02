@@ -30,7 +30,7 @@ function contextHelp(): string {
   return `ty-context context commands:
   context list --default [--json]
   context list --index [--json]
-  context for [<path>...] [--query <term>]... [--with-defaults] [--json]
+  context for [<path>...] [--git-diff] [--staged] [--base <ref>] [--query <term>]... [--with-defaults] [--json]
   context create --path <project_context/file.md> --role <role> [--format text|json]
   context inspect <project_context/file.md> [options]
   context move --from <project_context/file.md> --to <project_context/file.md> [--apply]

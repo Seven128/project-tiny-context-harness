@@ -10,6 +10,7 @@ Project Tiny Context Harness is intentionally narrow: it owns **durable repo mem
 | Spec-first / workflow kits | Feature specs, phased plans and execution artifacts. | Complementary. Use heavier specs only when warranted; extract settled durable facts into `project_context/**`. |
 | Task trackers / planners | Backlog decomposition, assignments and task state. | Complementary. Tiny Context stores durable project facts, never task progress. |
 | Code search / LSP / RAG | Symbols, call sites, external docs and retrieval. | Complementary. Tiny Context stores repo-specific intent, non-goals, ownership and validation entrypoints that code alone does not explain. |
+| Personal PKM / Notes (Obsidian, Notion) | Human-centered, cross-project notes, research and divergent linking. | Complementary. Obsidian lives in your personal vault across projects; Tiny Context lives inside one Git repo, travels with branches and PRs, and stays deliberately tiny for cold-start agent routing. |
 | Vendor/IDE agent memory | Tool-specific session continuity. | Portable repo-native baseline shared by Antigravity, Codex, Claude Code, Cursor, Gemini CLI, OpenCode and humans. |
 | README / API docs | Human onboarding, reference docs and release notes. | Complementary. Context is the smaller recovery surface an agent reads before editing. |
 

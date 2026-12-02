@@ -10,6 +10,16 @@ No. `AGENTS.md` holds the short startup contract and local hard boundaries; `pro
 
 A README is for broad human onboarding. `project_context/**` is compact recovery memory for coding agents: what must not drift, which module owns what, confirmed decisions with reasons, and repeatable verification commands.
 
+## How is this different from Obsidian (or an Obsidian MCP server)?
+
+Obsidian is a **human-centered, cross-project knowledge vault**; Tiny Context is a **repo-bound Git contract for cold-start coding agents**. They solve opposite jobs and work best together:
+
+- **Lifecycle**: an Obsidian vault lives in your personal folder across projects; `project_context/**` lives inside the code repository, switches with Git branches, and gets reviewed in Pull Requests alongside the code it governs.
+- **Lookup style**: Obsidian encourages divergent linking and semantic search; Tiny Context aims for deterministic, narrow lookup (`ty-context context for <file>`) so an agent editing `src/payments/refund.ts` loads only that module's boundaries.
+- **Size discipline**: personal vaults grow more valuable as you accumulate notes; agent startup memory gets noisier as it grows, so Tiny Context enforces soft budgets (`doctor`) and keeps drafts/progress out.
+
+Put research, cross-project lessons, and long-form notes in Obsidian; distill the 5–10 durable boundaries a specific repo must enforce into `project_context/**`.
+
 ## How is this different from host-specific rules files?
 
 Host rules (`CLAUDE.md`, `GEMINI.md`, `.cursor/rules`, etc.) are tied to one tool. Tiny Context keeps durable project memory in plain repo files (`AGENTS.md` + `project_context/**`) readable by Antigravity, Codex, Claude Code, Cursor, Gemini CLI, OpenCode, Cline, Roo and humans alike. Support config can live under `.agents`, `.agent`, `.codex`, `.claude`, `.cursor`, `.gemini` or `.opencode` without splitting project memory.

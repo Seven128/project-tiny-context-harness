@@ -81,6 +81,19 @@ npx --no-install ty-context init --harness-folder .gemini    # Gemini CLI
 npx --no-install ty-context init --harness-folder .opencode  # OpenCode / Cline / Roo
 ```
 
+### Non-Node Repo or Want Zero Dependencies?
+
+Tiny Context is **a plain-file Git convention first, and an optional CLI second**—you do not have to add `package.json` to a Python, Go, Rust, or Java repository:
+
+- **Zero-install offline protocol**: keep `AGENTS.md`, `project_context/global.md`, and `project_context/context.toml` in Git; any coding agent can read them directly with no CLI installed.
+- **One-off CLI checks without touching `package.json`**: run structural checks, token-budget diagnostics, or git-diff owner routing on demand via `npx`:
+
+```sh
+npx --yes project-tiny-context-harness validate-context
+npx --yes project-tiny-context-harness doctor
+npx --yes project-tiny-context-harness context for --git-diff
+```
+
 > **Try it in your next fresh chat**: fill 5–10 lines of real goals, boundaries, and test commands into `project_context/global.md`, then start a new agent session and ask:
 >
 > ```text
@@ -130,7 +143,15 @@ Matched Context owners (2):
   project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
 ```
 
-Every discovery command also supports `--json` (`--default`, `--index`, `--query`, `--with-defaults`, `context inspect <path>`). Without the CLI, agents and humans simply read `project_context/global.md` and `project_context/context.toml` directly. Invalid manifests exit non-zero—a failed query is always reported as incomplete, never silently empty.
+Every discovery command also supports `--json` (`--default`, `--index`, `--query`, `--with-defaults`, `context inspect <path>`). Before committing or opening a PR, you can also route directly from your current git diff to see which Context owners might need a quick check:
+
+```sh
+npx --no-install ty-context context for --git-diff        # working tree + untracked changes
+npx --no-install ty-context context for --staged          # staged changes (great for pre-commit)
+npx --no-install ty-context context for --base main       # branch changes against a base ref (great for CI/PR)
+```
+
+Without the CLI, agents and humans simply read `project_context/global.md` and `project_context/context.toml` directly. Invalid manifests exit non-zero—a failed query is always reported as incomplete, never silently empty.
 
 ### Minimal `project_context/context.toml` Example
 
@@ -174,6 +195,7 @@ Browse working setups directly on GitHub:
 | **Tool-specific rules** (`CLAUDE.md`, `.cursor/rules`, `GEMINI.md`) | Per-IDE / per-host preferences | One shared, tool-neutral memory layer in Git; host files stay thin pointers instead of drifting copies. |
 | **Spec-first & workflow kits** | Phased plans, roles, task trackers | Complementary. Tiny Context stores settled durable facts—never sprint backlogs, role ceremonies, or task progress. |
 | **Code search / LSP / RAG / MCP memory** | Symbols, retrieval, runtime indexes | Complementary. Tiny Context stores human intent, non-goals, and "do not touch" boundaries that code alone cannot explain—offline and zero-infra. |
+| **Personal PKM (Obsidian, Notion)** | Cross-project notes, research, divergent linking | Complementary. Obsidian is your personal vault across projects; Tiny Context lives inside the repo, moves with Git branches/PRs, and stays strictly budgeted for cold-start agents. |
 
 See the full [Comparison Guide](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/comparison.md) and [FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md).
 
@@ -228,7 +250,7 @@ npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes
 
 <br />
 
-- **Source version**: `0.14.0` | **Schema**: `5` (`upgrade-required` from schema 4)
+- **Source version**: `0.14.1` | **Schema**: `5` (`upgrade-required` from schema 4)
 
 ### Upgrading from 0.13.x (Companion Workflow Skills Decoupled)
 

@@ -3,6 +3,13 @@
 All notable changes to **Tiny Context** (`project-tiny-context-harness`) are documented here.
 For full release artifacts and tags, see [GitHub Releases](https://github.com/Seven128/project-tiny-context-harness/releases).
 
+## [0.14.1] - 2026-12-02
+
+### Added
+- **Git diff owner routing**: added `--git-diff`, `--staged`, and `--base <ref>` to `ty-context context for` so developers and CI can deterministically resolve which Context owners govern changed paths before committing or opening a PR (fails closed outside git repos or on invalid refs).
+- **Zero-dependency & Obsidian comparison docs**: documented zero-install / `npx` usage for non-Node repos (Python, Go, Rust, etc.) and clarified how repo-native Tiny Context complements personal knowledge vaults like Obsidian.
+- **Revamped storefront & npm README**: added light/dark Hero and L0–L3 architecture SVGs, a real v0.14 terminal demo GIF, badges, real CLI outputs, and root `CHANGELOG.md`.
+
 ## [0.14.0] - 2026-11-30
 
 ### Changed
