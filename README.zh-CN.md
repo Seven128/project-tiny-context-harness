@@ -174,7 +174,7 @@ owns = ["src/payments/recovery/**", "src/payments/webhooks/**"]
 triggers = ["payment recovery"]
 ```
 
-`summary` 只写**职责范围**（不抄易变细节），`owns` 绑定**目录/模块前缀**，日常改代码几乎不需要维护 L1 元数据。
+`summary` 只写**职责范围**（不抄易变细节），`owns` 绑定**目录/模块前缀**，日常改代码几乎不需要维护 L1 元数据。小项目（几篇文档远低于 16 KB 默认预算）直接放默认集一次读完即可，没必要硬拆徒增工具调用；等模块文档增长后再拆成 `on-demand` + `owns`，而海量企业 Wiki 与开放式检索则交给 RAG/代码检索互补（详见 [设计原则与 FAQ](docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)）。
 
 ---
 

@@ -174,7 +174,7 @@ owns = ["src/payments/recovery/**", "src/payments/webhooks/**"]
 triggers = ["payment recovery"]
 ```
 
-Write `summary` as **scope** (what the doc owns), not volatile details, and bind `owns` to **directory/module prefixes** so routine edits never churn L1 metadata.
+Write `summary` as **scope** (what the doc owns), not volatile details, and bind `owns` to **directory/module prefixes** so routine edits never churn L1 metadata. For small repos (a few docs well under the 16 KB default budget), keep them in defaults and read in one turn instead of adding extra tool-call hops; split into `on-demand` + `owns` once module docs grow, and keep massive enterprise wikis or open-ended search in RAG/code-search ([trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
 
 ---
 

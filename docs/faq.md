@@ -47,6 +47,19 @@ Do not log routine bug fixes, task progress, transient command outputs or one-of
 
 Yes. `ty-context context list --default` is optional. Without the CLI, read `project_context/global.md` and `project_context/context.toml` directly (`default_files`, default Areas, and `read_policy = "default"` nodes with their transitive `default_children`).
 
+## Doesn't layered discovery add extra tool calls and cost more tokens?
+
+In a small repository, yes—over-layering can cost more than it saves. If your repo only has 3–5 docs totaling a few thousand tokens, keep them in the default set (`global.md` / `default_files`) and load them in one turn rather than splitting into `on-demand` layers.
+
+Layering pays off once a repo grows to dozens of module-specific docs (say 20k–40k tokens total) across multi-turn sessions (10–20 turns): paying one lightweight lookup up front (often run in parallel with reading defaults) prevents carrying tens of thousands of unrelated tokens through every subsequent turn and reduces attention dilution or rework from applying the wrong module's rules.
+
+## When should I use deterministic L1 routing vs. RAG?
+
+They target different scales and complement each other:
+
+- **Use Tiny Context L1 (`owns` + `summary`)** for a repository's core durable invariants (typically a few to a few dozen docs). Because routing binds directly to code paths, it never misses a hard constraint just because the user's prompt uses different wording, and it stays synchronized with Git branches with zero embedding infrastructure.
+- **Use RAG (plus LSP / code search)** for massive enterprise wikis, cross-repo incident archives, external API docs, or fuzzy open-ended questions across hundreds or thousands of documents where manual `owns` maps and flat L1 indexes cannot scale. RAG trades deterministic recall for fast, bounded coarse retrieval over huge corpora (typically mitigated with hybrid BM25 + vector search, metadata filters, and reranking).
+
 ## Does it guarantee faster delivery?
 
 No. Fewer files and shorter instructions do not automatically prove a measured speedup or model compliance. See [`benchmarking.md`](benchmarking.md) for the evidence boundary.
