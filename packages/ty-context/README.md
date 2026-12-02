@@ -193,14 +193,14 @@ Matched Context owners (2):
 
 > **When to layer vs. keep it flat**: For small repos (3–5 docs well under the 16 KB default budget), keep them in defaults and read in one turn instead of adding extra tool-call hops. Split into `on-demand` + `owns` once module docs grow, and use RAG/code-search for massive enterprise wikis or open-ended queries ([full trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
 
-### Why This Design?
+### Key Features
 
-Four simple choices hold the whole design together:
+1. **Size limits**: keeps startup memory thin—`AGENTS.md` stays around ~500 tokens (with a 24 KB truncation warning), and `doctor` watches soft budgets on default-loaded docs (**6 KB** per file, **16 KB** total) plus config shadowing (`AGENTS.override.md` / `GEMINI.md`) so docs do not silently bloat.
+2. **Focused scope, exact lookup**: stores only settled, non-code facts from this project's R&D lifecycle (no personal cross-project notes, no task progress logs). Because the scope stays narrow, the full module list fits cheaply in `context.toml` with `owns` folder mappings—giving you exact file and `--git-diff` lookups without relying on fuzzy search.
+3. **Progressive loading**: expands layer by layer (L0 → L1 → L2 → L3), so a fresh agent loads only the 1–2 docs relevant to the files you touch while skipping unrelated modules.
+4. **Lightweight**: starts with just 4 plain-text files in Git—no vector database, no background daemon, no LLM calls, optional CLI, and zero lock-in to any single editor or coding agent.
 
-1. **Narrow scope**: store only settled, non-code facts for one repo (never cross-project notes or task logs). Because the set stays small, module ownership is cheap to enumerate explicitly.
-2. **Deterministic read & write**: `owns` folder prefixes route directly to the right doc without guessing keywords or running embeddings, and `--git-diff` reminds you which single owner doc to check when code changes.
-3. **Soft size guardrails**: `doctor` flags oversized startup/default files (**6 KB** per default file, **16 KB** default total, **24 KB** `AGENTS.md` truncation risk, plus shadowing `AGENTS.override.md` / `GEMINI.md`).
-4. **Honest boundaries**: `validate-context` and `doctor` check structural recoverability only—never factual truth, model compliance, or unverified speedup claims ([evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)). Tests, CI, and human review still own quality.
+> Note: `validate-context` and `doctor` check structure and size budgets only—tests, CI, and human review still own code correctness, and we make no unverified speedup claims ([evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)).
 
 ---
 
