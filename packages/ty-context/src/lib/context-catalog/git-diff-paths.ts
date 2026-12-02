@@ -1,6 +1,16 @@
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { compareUtf8Paths } from "./catalog-paths.js";
+
+function canonicalRealPath(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  try {
+    return realpathSync.native(resolved);
+  } catch {
+    return resolved;
+  }
+}
 
 export type GitDiffMode = "working-tree" | "staged" | "base";
 
@@ -19,7 +29,7 @@ export function collectGitDiffPaths(
   projectRoot: string,
   options: GitDiffPathsOptions,
 ): GitDiffPathsResult {
-  const resolvedRoot = path.resolve(projectRoot);
+  const resolvedRoot = canonicalRealPath(projectRoot);
   if (options.mode === "base") {
     const base = options.base?.trim() ?? "";
     if (!base || base.startsWith("-")) {
@@ -31,7 +41,7 @@ export function collectGitDiffPaths(
     "rev-parse",
     "--show-toplevel",
   ]).trim();
-  const resolvedTopLevel = path.resolve(topLevel);
+  const resolvedTopLevel = canonicalRealPath(topLevel);
   const rawPaths = new Set<string>();
 
   const addNulOutput = (output: string): void => {
