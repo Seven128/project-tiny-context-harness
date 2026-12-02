@@ -16,11 +16,12 @@
 [![GitHub Stars](https://img.shields.io/github/stars/Seven128/project-tiny-context-harness?style=flat-square&color=f59e0b)](https://github.com/Seven128/project-tiny-context-harness/stargazers)
 
 <p>
-  <a href="#30-second-quick-start">Quick Start</a> ·
-  <a href="#how-it-works-progressive-loading-l0--l3">How It Works</a> ·
-  <a href="#see-real-examples-no-install-needed">Examples</a> ·
+  <a href="#what-is-tiny-context">What Is It?</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#everyday-commands">Commands</a> ·
+  <a href="#examples">Examples</a> ·
+  <a href="#how-it-works-under-the-hood">How It Works</a> ·
   <a href="#how-it-compares">Comparison</a> ·
-  <a href="#documentation">Docs</a> ·
   <a href="https://github.com/Seven128/project-tiny-context-harness/blob/main/README.zh-CN.md">Chinese (Simplified)</a>
 </p>
 
@@ -28,82 +29,123 @@
 
 ---
 
-## Why Tiny Context?
+## What Is Tiny Context?
 
-Coding agents are strong inside one thread, but every fresh session hits the same three failure modes:
+**Tiny Context** is a tiny plain-text file layout (plus an optional CLI) that keeps your project's non-code knowledge—goals, "do not touch" boundaries, key decisions, and test commands—inside Git so every new **Claude Code, Codex, Cursor, Antigravity, Gemini CLI, or OpenCode** session stays on track without bloating `AGENTS.md`.
 
-- **Bloated `AGENTS.md` / `CLAUDE.md`**: stuffing architecture, module rules, and edge cases into one file eats startup tokens and risks host truncation caps (e.g., 24 KB).
-- **Repeated rediscovery**: every new chat forgets your non-goals, ownership boundaries, settled trade-offs, and exact verification commands.
-- **Drifting per-tool rules**: duplicating project facts across `.cursor/rules`, `CLAUDE.md`, `GEMINI.md`, and `.codex` falls out of sync immediately.
+Instead of stuffing everything into one giant rules file or running a vector database, your repo simply looks like this:
 
-**Tiny Context** solves this with four linked mechanisms—all in plain Markdown + TOML files in Git, with **no vector database, no background daemon, no LLM calls, and no workflow lock-in**:
+```text
+your-repo/
+├── AGENTS.md                        # Tiny (~500 tokens) startup guide shared by all coding agents
+└── project_context/
+    ├── global.md                    # Project goals, non-goals, and core verification commands
+    ├── context.toml                 # Optional map: which doc covers which code folder
+    └── payments.md                  # Optional module doc — loaded only when touching src/payments/**
+```
 
-- **Narrow content scope**: holds only settled, non-code facts from one repo's R&D lifecycle (goals, non-goals, decision rationale, design-resource pointers, boundaries, test entrypoints—never cross-project notes or task logs), keeping the corpus small enough to enumerate module ownership cheaply.
-- **Progressive L0–L3 read/write**: a ~500-token `AGENTS.md` startup contract plus deterministic `owns` path routing (`context.toml` + `context for` / `--git-diff`) so agents load only matching owners and know which single file to update.
-- **Explicit footprint discipline**: `doctor` guards startup/default soft budgets (6 KB/file, 16 KB default total, 24 KB `AGENTS.md` cap alert) and `validate-context` checks structural paths and collisions.
-- **Lightweight & tool-neutral**: 4 plain Git files on init, works offline across **Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode, Cline, and Roo**, and leaves you free to edit the Markdown in any IDE—or even Obsidian.
-
-<div align="center">
-  <img src="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/demo-terminal.gif" alt="Tiny Context v0.14.0 CLI walkthrough: init, context list --index, context for, doctor" width="840" />
-</div>
+- **Plain Markdown + TOML in Git**: works offline, zero database, zero background daemon, zero LLM API calls.
+- **Tool-neutral**: one shared memory folder across coding agents, teams, and CI (and you can edit the Markdown in any IDE—or even Obsidian).
+- **Optional CLI (`ty-context`)**: finds which docs cover a file or `git diff`, checks broken paths, and warns when your startup docs get too large.
 
 ---
 
-## 30-Second Quick Start
+## Quick Start
 
-Requires **Node.js 24+**. Install as a dev dependency and initialize:
+### 1. Initialize in your repo (Node.js 24+)
 
 ```sh
 npm install --save-dev project-tiny-context-harness
 npx --no-install ty-context init
 ```
 
-Plain `init` creates **only 4 files**—no skills, hooks, Makefiles, CI pipelines, or workflow gates are forced into your repo:
+That creates **only 4 files**: `AGENTS.md`, `.agent/config.yaml`, `project_context/global.md`, and `project_context/context.toml`. No skills, hooks, Makefiles, or CI workflows are added.
+
+<details>
+<summary>Existing repo, custom agent folder, or non-Node repo (Python / Go / Rust)?</summary>
+
+<br />
+
+- **Existing repository**: add `--adopt` (`npx --no-install ty-context init --adopt`).
+- **Pick a host config folder** (project memory still stays shared in `project_context/**`):
+  ```sh
+  npx --no-install ty-context init --harness-folder .agents    # Antigravity (AGY)
+  npx --no-install ty-context init --harness-folder .claude    # Claude Code
+  npx --no-install ty-context init --harness-folder .codex     # Codex
+  npx --no-install ty-context init --harness-folder .cursor    # Cursor
+  npx --no-install ty-context init --harness-folder .gemini    # Gemini CLI
+  npx --no-install ty-context init --harness-folder .opencode  # OpenCode / Cline / Roo
+  ```
+- **Python / Go / Rust / no `package.json`**: you do not have to install anything—just keep `AGENTS.md`, `project_context/global.md`, and `project_context/context.toml` in Git. Whenever you want to run checks or diff routing, run one-off commands with `npx`:
+  ```sh
+  npx --yes project-tiny-context-harness validate-context
+  npx --yes project-tiny-context-harness doctor
+  npx --yes project-tiny-context-harness context for --git-diff
+  ```
+
+</details>
+
+### 2. Write 5–10 lines of real project rules in `project_context/global.md`
+
+Only write things a fresh agent cannot easily guess from code alone:
+
+```md
+# Payments Service
+
+- Goal: process checkout charges and refunds safely without duplicate billing.
+- Boundaries: never hand-edit files under `generated/`; do not shorten webhook retry intervals (provider rate-limit incident #412).
+- Verification: run `npm test -- payments` after changes; run `npm run smoke:webhook` before release.
+```
+
+### 3. Start a new agent chat & verify
+
+Ask a fresh Claude Code / Codex / Cursor / Antigravity session:
 
 ```text
-.agent/config.yaml            # Harness metadata (schema 5)
-AGENTS.md                     # ~505-token managed startup contract (2,021 bytes)
-project_context/context.toml  # Optional L1 routing map (areas, summary, owns)
-project_context/global.md     # Project goals, non-goals, and core entrypoints
+Read AGENTS.md and project_context/**, then summarize our goals, boundaries, and test commands before editing any code.
 ```
-
-### Match Your Repo & Coding Agent
-
-```sh
-# Adopting an existing repository
-npx --no-install ty-context init --adopt
-
-# Optional: pick your preferred harness folder for config.yaml (memory stays shared in project_context/**)
-npx --no-install ty-context init --harness-folder .agents    # Antigravity (AGY)
-npx --no-install ty-context init --harness-folder .claude    # Claude Code
-npx --no-install ty-context init --harness-folder .codex     # Codex
-npx --no-install ty-context init --harness-folder .cursor    # Cursor
-npx --no-install ty-context init --harness-folder .gemini    # Gemini CLI
-npx --no-install ty-context init --harness-folder .opencode  # OpenCode / Cline / Roo
-```
-
-### Non-Node Repo or Want Zero Dependencies?
-
-Tiny Context is **a plain-file Git convention first, and an optional CLI second**—you do not have to add `package.json` to a Python, Go, Rust, or Java repository:
-
-- **Zero-install offline protocol**: keep `AGENTS.md`, `project_context/global.md`, and `project_context/context.toml` in Git; any coding agent can read them directly with no CLI installed.
-- **One-off CLI checks without touching `package.json`**: run structural checks, token-budget diagnostics, or git-diff owner routing on demand via `npx`:
-
-```sh
-npx --yes project-tiny-context-harness validate-context
-npx --yes project-tiny-context-harness doctor
-npx --yes project-tiny-context-harness context for --git-diff
-```
-
-> **Try it in your next fresh chat**: fill 5–10 lines of real goals, boundaries, and test commands into `project_context/global.md`, then start a new agent session and ask:
->
-> ```text
-> Read AGENTS.md and project_context/**, then summarize our goals, non-goals, boundaries, and validation commands before proposing any code change.
-> ```
 
 ---
 
-## How It Works: Progressive Loading (L0 → L3)
+## Everyday Commands
+
+Once your repo grows beyond a few docs and you add module entries to `project_context/context.toml`, these 4 commands cover daily use:
+
+```sh
+# 1. See all memory docs and their estimated token counts
+npx --no-install ty-context context list --index
+
+# 2. Find which docs govern a specific file you are about to edit
+npx --no-install ty-context context for src/payments/refund.ts
+
+# 3. Before committing or opening a PR, see which docs cover your git diff
+npx --no-install ty-context context for --git-diff        # working tree + untracked
+npx --no-install ty-context context for --staged          # staged changes (pre-commit)
+npx --no-install ty-context context for --base main       # branch changes (CI / PR)
+
+# 4. Check for broken paths, case collisions, and oversized startup docs
+npx --no-install ty-context validate-context
+npx --no-install ty-context doctor
+```
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/Seven128/project-tiny-context-harness/main/docs/assets/demo-terminal.gif" alt="Tiny Context CLI walkthrough: init, context list --index, context for, doctor" width="840" />
+</div>
+
+---
+
+## Examples
+
+Want to see what a real setup looks like without installing anything?
+
+- **Tiny standalone sample**: [examples/minimal-context-sample/](https://github.com/Seven128/project-tiny-context-harness/tree/main/examples/minimal-context-sample) — a small issue-labeling repo showing how fresh sessions recover a "suggest labels only, never mutate GitHub" rule ([walkthrough](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/examples/fresh-agent-recovery.md)).
+- **This repository itself**: [AGENTS.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/AGENTS.md) · [project_context/global.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/project_context/global.md) · [project_context/context.toml](https://github.com/Seven128/project-tiny-context-harness/blob/main/project_context/context.toml).
+
+---
+
+## How It Works (Under the Hood)
+
+Tiny Context splits project memory into 4 layers by change frequency so fresh sessions read only what a task touches:
 
 <div align="center">
 <picture>
@@ -113,48 +155,14 @@ npx --yes project-tiny-context-harness context for --git-diff
 </picture>
 </div>
 
-| Layer | Surface | Footprint & Change Rate | Purpose |
+| Layer | File | When it's loaded | What goes here |
 | --- | --- | --- | --- |
-| **L0** | `AGENTS.md` managed block | ~500 tokens · rarely changes | Context read/write contract, first-principles & evidence calibration, authorization boundaries |
-| **L1** | `project_context/context.toml` | Compact map · topology changes | Deterministic routing via `areas`, `summary`, and `owns` path globs |
-| **L2** | `project_context/**/*.md` | Loaded per hit · settled decisions | Goals, non-goals, boundaries, confirmed decisions with rationale, test entrypoints |
-| **L3** | Code, tests & controlling sources | Loaded on demand · every iteration | Exact implementation values, API contracts, adopted design prototypes |
+| **L0** | `AGENTS.md` (managed block) | Always (~500 tokens) | Short read/write contract and evidence/authorization boundaries |
+| **L1** | `project_context/context.toml` | When locating docs | Compact map binding code folder globs (`owns`) to owning docs |
+| **L2** | `project_context/**/*.md` | Only matched/default docs | Settled goals, non-goals, decision rationale, boundaries, test entrypoints |
+| **L3** | Code, tests, design specs | On demand while coding | Exact implementation values, API contracts, adopted design prototypes |
 
-### Deterministic Discovery (CLI Optional, Offline-First)
-
-Here is actual output measured directly on this repository:
-
-```sh
-$ npx --no-install ty-context context list --index
-Default Context (3 files, 5619 bytes, ~1405 tokens):
-  project_context/architecture.md [default_file] (~516t)
-  project_context/areas/harness-package.md [default_area; root=packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
-  project_context/global.md [core] (~423t)
-On-demand Context (7 files):
-  project_context/areas/harness-package/contracts/package-managed-surfaces.md [contract; owns=.agents/ty-context-managed/**,packages/ty-context/source-mappings.yaml,+5] (~558t) — Managed asset sync, init/sync boundaries, skill command retirement, and schema-4 retirement
-  ...
-```
-
-When an agent is about to edit `packages/ty-context/src/lib/init.ts`, deterministic routing resolves **only the 2 owning docs (~1,025 tokens out of ~4,296 total — 24%)** with zero embeddings or keyword guessing:
-
-```sh
-$ npx --no-install ty-context context for packages/ty-context/src/lib/init.ts
-Matched Context owners (2):
-  project_context/areas/harness-package/contracts/package-managed-surfaces.md [on-demand; owns:packages/ty-context/src/lib/init.ts] (~558t) — Managed asset sync, init/sync boundaries, skill command retirement, and schema-4 retirement
-  project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
-```
-
-Every discovery command also supports `--json` (`--default`, `--index`, `--query`, `--with-defaults`, `context inspect <path>`). Before committing or opening a PR, you can also route directly from your current git diff to see which Context owners might need a quick check:
-
-```sh
-npx --no-install ty-context context for --git-diff        # working tree + untracked changes
-npx --no-install ty-context context for --staged          # staged changes (great for pre-commit)
-npx --no-install ty-context context for --base main       # branch changes against a base ref (great for CI/PR)
-```
-
-Without the CLI, agents and humans simply read `project_context/global.md` and `project_context/context.toml` directly. Invalid manifests exit non-zero—a failed query is always reported as incomplete, never silently empty.
-
-### Minimal `project_context/context.toml` Example
+### Mapping Code Folders to Docs (`project_context/context.toml`)
 
 ```toml
 default_files = ["project_context/architecture.md"]
@@ -172,62 +180,41 @@ role = "domain"
 read_policy = "on-demand"
 summary = "Idempotency keys, webhook retry limits, and settlement recovery rules"
 owns = ["src/payments/recovery/**", "src/payments/webhooks/**"]
-triggers = ["payment recovery"]
 ```
 
-Write `summary` as **scope** (what the doc owns), not volatile details, and bind `owns` to **directory/module prefixes** so routine edits never churn L1 metadata. For small repos (a few docs well under the 16 KB default budget), keep them in defaults and read in one turn instead of adding extra tool-call hops; split into `on-demand` + `owns` once module docs grow, and keep massive enterprise wikis or open-ended search in RAG/code-search ([trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
+Real output measured on this repository (10 memory docs totaling ~4,296 estimated tokens — editing `init.ts` matches just 2 owning docs, **~1,025 tokens / 24%**):
 
----
+```sh
+$ npx --no-install ty-context context for packages/ty-context/src/lib/init.ts
+Matched Context owners (2):
+  project_context/areas/harness-package/contracts/package-managed-surfaces.md [on-demand; owns:packages/ty-context/src/lib/init.ts] (~558t) — Managed asset sync, init/sync boundaries, skill command retirement, and schema-4 retirement
+  project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
+```
 
-## See Real Examples (No Install Needed)
+> **When to layer vs. keep it flat**: For small repos (3–5 docs well under the 16 KB default budget), keep them in defaults and read in one turn instead of adding extra tool-call hops. Split into `on-demand` + `owns` once module docs grow, and use RAG/code-search for massive enterprise wikis or open-ended queries ([full trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
 
-Browse working setups directly on GitHub:
+### Why This Design?
 
-- **Dogfooded on this repository**: [AGENTS.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/AGENTS.md) · [project_context/global.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/project_context/global.md) · [project_context/context.toml](https://github.com/Seven128/project-tiny-context-harness/blob/main/project_context/context.toml)
-- **Standalone sample repo**: [examples/minimal-context-sample/](https://github.com/Seven128/project-tiny-context-harness/tree/main/examples/minimal-context-sample) — a minimal issue-labeling service showing how a fresh session recovers a "suggestion only, never mutate GitHub labels" boundary ([walkthrough](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/examples/fresh-agent-recovery.md)).
+Four simple choices hold the whole design together:
+
+1. **Narrow scope**: store only settled, non-code facts for one repo (never cross-project notes or task logs). Because the set stays small, module ownership is cheap to enumerate explicitly.
+2. **Deterministic read & write**: `owns` folder prefixes route directly to the right doc without guessing keywords or running embeddings, and `--git-diff` reminds you which single owner doc to check when code changes.
+3. **Soft size guardrails**: `doctor` flags oversized startup/default files (**6 KB** per default file, **16 KB** default total, **24 KB** `AGENTS.md` truncation risk, plus shadowing `AGENTS.override.md` / `GEMINI.md`).
+4. **Honest boundaries**: `validate-context` and `doctor` check structural recoverability only—never factual truth, model compliance, or unverified speedup claims ([evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)). Tests, CI, and human review still own quality.
 
 ---
 
 ## How It Compares
 
-| Approach | What it owns | Where Tiny Context fits |
+| Approach | Strength | Trade-off vs. Tiny Context |
 | --- | --- | --- |
-| **`AGENTS.md` alone** | Startup instructions and hard rules | Keeps `AGENTS.md` at ~500 tokens and moves durable facts into routed, single-owner files under `project_context/**`. |
-| **Tool-specific rules** (`CLAUDE.md`, `.cursor/rules`, `GEMINI.md`) | Per-IDE / per-host preferences | One shared, tool-neutral memory layer in Git; host files stay thin pointers instead of drifting copies. |
-| **Spec-first & workflow kits** | Phased plans, roles, task trackers | Complementary. Tiny Context stores settled durable facts—never sprint backlogs, role ceremonies, or task progress. |
-| **Code search / LSP / RAG / MCP memory** | Symbols, retrieval, runtime indexes | Complementary. Tiny Context stores human intent, non-goals, and "do not touch" boundaries that code alone cannot explain—offline and zero-infra. |
-| **Personal PKM (Obsidian, Notion)** | Cross-project notes, research, divergent linking | Complementary. Great human vault (you can even open `project_context/` in Obsidian to edit), but built to accumulate across projects rather than enforce single-repo scope, `owns` routing, size budgets, or tool-neutral CI checks. |
+| **Single `AGENTS.md` / `docs/`** | Zero setup for tiny repos | Bloats quickly past 10–24 KB, burns startup tokens, or lacks deterministic path-to-doc routing |
+| **Obsidian / Notion (with or without MCP)** | Great personal cross-project vault & GUI (you can even edit `project_context/` in Obsidian) | Built to accumulate across projects rather than enforce narrow repo scope, `owns` routing, size budgets, or tool-neutral CI checks |
+| **IDE-specific rules** (`CLAUDE.md`, `.cursor/rules`, `GEMINI.md`) | Native auto-injection per tool | Tied to one vendor; duplicates drift immediately when mixing tools |
+| **Heavy spec / workflow kits** | Full PRD → Plan → Task templates | High authoring/maintenance ceremony; accumulates per-task artifacts |
+| **Code search / LSP / RAG / MCP memory** | Essential for huge codebases, enterprise wikis, and open-ended search | Complementary: RAG trades deterministic recall for bounded lookup over huge corpora, while Tiny Context guarantees must-not-miss repo invariants |
 
 See the full [Comparison Guide](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/comparison.md) and [FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md).
-
-### What Tiny Context Intentionally Is NOT
-
-- **Not a workflow engine or role framework**: no mandatory phase gates, task state trees, or bundled role skills. (Cross-project workflow skills live in the optional standalone companion repo [`project-workflow-skills`](https://github.com/Seven128/project-workflow-skills).)
-- **Not a database or daemon**: only 4 lightweight pure-JS parser dependencies, zero background services, zero network calls at read time.
-- **Not a substitute for tests or review**: `validate-context` and `doctor` verify *structural recoverability*, never factual truth, model compliance, or code correctness. Nor do we claim unverified speedup benchmarks ([benchmarking & evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)).
-
----
-
-## Safe Maintenance, Validation & Doctor
-
-```sh
-# Create, register, and safely rename/move Context files (dry-run by default)
-npx --no-install ty-context context create --path project_context/payments.md --role domain
-npx --no-install ty-context context register --path project_context/payments.md --role domain --summary "Payment boundaries" --owns "src/payments/**" [--apply]
-npx --no-install ty-context context move --from project_context/payments.md --to project_context/billing.md [--apply]
-npx --no-install ty-context context transaction status|complete|rollback
-
-# Refresh only the AGENTS.md managed block without touching your prose
-npx --no-install ty-context sync
-
-# Structural validation & footprint diagnostics
-npx --no-install ty-context validate-context
-npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>]
-```
-
-- **Recoverable file mutations**: `register` and `move` dry-run by default; `--apply` uses path-safety checks, CAS byte comparisons, lossless manifest patching, and recoverable `context-mutation-journal-v3` journals (recovery-compatible with `context-mutation-journal-v2`; unrecognized `pre-v2` journals require manual recovery with a matching old version; no `--force` bypass; multi-file writes are recoverable rather than claimed to be physically atomic).
-- **Structural validation (`validate-context`)**: verifies manifest syntax, registered/default paths, `owns` path safety, Unicode NFC and case-fold collisions, symlink boundaries, front-matter consistency, and explicit local dependencies (`<!-- ty-context-controlling-source domain="product|technical|design|acceptance|external" path="docs/api.md" -->`).
-- **Footprint & shadowing alerts (`doctor`)**: reports advisory default-footprint budgets (**6 KB** per default file and **16 KB** total default body, with estimated tokens) plus observable startup risks (`AGENTS.md` > 24,000 bytes, `AGENTS.override.md`, coexisting `GEMINI.md`).
 
 ---
 
@@ -236,26 +223,46 @@ npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes
 | Topic | Guide |
 | --- | --- |
 | Multi-tool setup (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, OpenCode) | [Agent Surface Recipes](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/agent-surface-recipes.md) |
-| Adopting an existing repo | [Adopt Existing Repo](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/adopt-existing-repo.md) |
-| Comparison & FAQ | [Comparison](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/comparison.md) · [FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md) |
-| Design specs & architecture rationale | [Product Spec](https://github.com/Seven128/project-tiny-context-harness/blob/main/PROJECT_SPEC.md) · [Design Principles](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/DESIGN_PRINCIPLES.md) |
+| Adopting an existing repository | [Adopt Existing Repo](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/adopt-existing-repo.md) |
+| Full comparison & FAQ | [Comparison](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/comparison.md) · [FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md) |
+| Design principles & product spec | [Design Principles](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/DESIGN_PRINCIPLES.md) · [Product Spec](https://github.com/Seven128/project-tiny-context-harness/blob/main/PROJECT_SPEC.md) |
 | Referencing design prototypes (`ty-context-controlling-source`) | [Design Resources Guide](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/design-resources.md) |
-| Evidence & benchmark boundary | [Benchmarking & Evidence](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md) |
+| Benchmarking & evidence boundary | [Benchmarking & Evidence](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md) |
 | Release history & migrations | [Changelog](https://github.com/Seven128/project-tiny-context-harness/blob/main/CHANGELOG.md) · [Migration Notes](https://github.com/Seven128/project-tiny-context-harness/blob/main/packages/ty-context/migrations/README.md) |
 | Optional companion workflow skills | [project-workflow-skills](https://github.com/Seven128/project-workflow-skills) |
 
 ---
 
 <details>
-<summary><strong>Upgrading from 0.13.x / Schema 4, Temporary Exports & Source Development</strong></summary>
+<summary><strong>Advanced Maintenance, Safe File Transactions, Upgrading & Source Development</strong></summary>
 
 <br />
 
 - **Source version**: `0.14.1` | **Schema**: `5` (`upgrade-required` from schema 4)
 
+### Safe File Maintenance & Sync
+
+```sh
+# Create, register, and move Context files with dry-run previews and recoverable journals
+npx --no-install ty-context context create --path project_context/payments.md --role domain
+npx --no-install ty-context context register --path project_context/payments.md --role domain --summary "Payment boundaries" --owns "src/payments/**" [--apply]
+npx --no-install ty-context context move --from project_context/payments.md --to project_context/billing.md [--apply]
+npx --no-install ty-context context transaction status|complete|rollback
+
+# Refresh only the AGENTS.md managed block without touching your prose
+npx --no-install ty-context sync
+
+# Strict budget check / custom soft budgets
+npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>]
+```
+
+- **Recoverable file mutations**: `register` and `move` dry-run by default; `--apply` uses path-safety checks, CAS byte comparisons, lossless manifest patching, and recoverable `context-mutation-journal-v3` journals (recovery-compatible with `context-mutation-journal-v2`; unrecognized `pre-v2` journals require manual recovery with a matching old version; no `--force` bypass; multi-file writes are recoverable rather than claimed to be physically atomic).
+- **Explicit local design/spec pointers**: declare local UTF-8 dependencies inside Context docs via `<!-- ty-context-controlling-source domain="product|technical|design|acceptance|external" path="docs/api.md" -->` and verify them with `validate-context`.
+- **Offline fallback**: all discovery commands also support `--json` (`--default`, `--index`, `--query`, `--with-defaults`, `context inspect <path>`). Invalid manifests exit non-zero—a failed query is reported as incomplete, never silently empty.
+
 ### Upgrading from 0.13.x (Companion Workflow Skills Decoupled)
 
-In `0.14.0`, cross-project workflow skills (`solution-research`, `design-resource`, `durable-goal`, `development-execution`, `handoff`) were decoupled into the standalone global plugin repository [`project-workflow-skills`](https://github.com/Seven128/project-workflow-skills) so business repositories keep only repo-bound memory and optional thin `.agents/workflow/<skill>.md` adapters.
+In `0.14.0`, cross-project workflow skills (`solution-research`, `design-resource`, `durable-goal`, `development-execution`, `handoff`) moved to the standalone global plugin repository [`project-workflow-skills`](https://github.com/Seven128/project-workflow-skills).
 
 - `ty-context skill` is retired in `0.14.0` and exits non-zero with migration guidance.
 - Upgrading from `0.13.x` is `sync-only`: `init`, `sync`, and `upgrade` **never delete** any existing project skills directory.
@@ -268,7 +275,7 @@ npx --no-install ty-context upgrade --check
 npx --no-install ty-context upgrade --sessions-stopped
 ```
 
-Automatic retirement supports the pinned schema-4 (`0.11.0`) baseline, preserves exact normalized default body paths, backs up planned edits under `tmp/ty-context/upgrade-backups`, and retires Long-Task, DSA/DRA, role workflows, and legacy gates. Settle pending schema-4 Context transactions with the compatible **0.11.0** CLI before upgrading, and start a fresh host session afterward. Full details: [migrations/README.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/packages/ty-context/migrations/README.md).
+Automatic retirement supports the pinned schema-4 (`0.11.0`) baseline, preserves exact normalized default body paths, backs up planned edits under `tmp/ty-context/upgrade-backups`, and retires Long-Task, DSA/DRA, role workflows, and legacy gates. Settle pending schema-4 Context transactions with the compatible **0.11.0** CLI before upgrading, and start a fresh host session afterward. Details: [migrations/README.md](https://github.com/Seven128/project-tiny-context-harness/blob/main/packages/ty-context/migrations/README.md).
 
 ### Temporary Exports & Contributor Verification
 
