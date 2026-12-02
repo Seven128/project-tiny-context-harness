@@ -10,6 +10,9 @@ For full release artifacts and tags, see [GitHub Releases](https://github.com/Se
 - **Zero-dependency & Obsidian comparison docs**: documented zero-install / `npx` usage for non-Node repos (Python, Go, Rust, etc.) and clarified how repo-native Tiny Context complements personal knowledge vaults like Obsidian.
 - **Revamped storefront & npm README**: added light/dark Hero and L0–L3 architecture SVGs, a real v0.14 terminal demo GIF, badges, real CLI outputs, and root `CHANGELOG.md`.
 
+### Changed
+- **Refined L0 `AGENTS.md` managed contract**: clarified that first-principles and objective calibration apply in both reasoning and replies—leading with the ultimate goal and current context while keeping steps, mechanisms, and jargon secondary and concise.
+
 ## [0.14.0] - 2026-11-30
 
 ### Changed
