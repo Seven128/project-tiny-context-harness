@@ -89,6 +89,109 @@ test("sync preserves CRLF and LF line endings and heals mixed managed-block EOLs
  assert.equal(afterLf.includes("\r\n"),false,"expected zero CRLF in LF AGENTS.md");
  assert.ok(afterLf.includes("\n"));
 });
+test("sync maintains auto-bounded 2-layer inline Context Map, detects drift in doctor, respects CRLF, fails closed on bad markers, and auto-falls back past 20KB",async(t)=>{
+ const root=await fixture(t);await runInit(root,{adopt:false,force:false});
+ const agentsPath=path.join(root,"AGENTS.md");
+ const configPath=path.join(root,".agent/config.yaml");
+ const manifestPath=path.join(root,"project_context/context.toml");
+ // Fresh init (0 on-demand docs) has no inline Context Map block.
+ assert.doesNotMatch(await readFile(agentsPath,"utf8"),/ty-context:index:begin/);
+
+ // Add on-demand docs (plus an archive doc and a summary containing HTML comment markers) with CRLF user prose.
+ await mkdir(path.join(root,"project_context/modules"),{recursive:true});
+ await writeFile(path.join(root,"project_context/modules/sky.md"),"# Sky\nInitial body.\n");
+ await writeFile(path.join(root,"project_context/modules/old.md"),"# Old Archive\n");
+ await writeFile(manifestPath,`[[context]]
+path = "project_context/modules/sky.md"
+role = "subdomain"
+read_policy = "on-demand"
+owns = ["src/sky/**", "src/spot/**"]
+summary = "Sky rules <!-- do not break markers -->"
+
+[[context]]
+path = "project_context/modules/old.md"
+role = "archive"
+read_policy = "on-demand"
+summary = "Historical record"
+`);
+ await writeFile(agentsPath,"# Project Rules\r\n\r\nUser before.\r\n\r\n<!-- ty-context:managed:begin -->\r\nOld\r\n<!-- ty-context:managed:end -->\r\n\r\nUser after.\r\n");
+
+ // Before sync, doctor detects missing inline Context Map.
+ const beforeSyncDoc=await runDoctor(root);
+ assert.equal(beforeSyncDoc.inline_index?.state,"missing");
+ assert.match(beforeSyncDoc.warnings.join("\n"),/missing the synced inline Context map/);
+
+ // Sync embeds the static map cleanly, preserves CRLF & surrounding prose, omits archive, sanitizes markers, and is idempotent.
+ const firstSync=await runSync(root);
+ assert.deepEqual(firstSync.changed,["AGENTS.md"]);
+ assert.deepEqual(firstSync.blocked,[]);
+ const syncedAgents=await readFile(agentsPath,"utf8");
+ assert.equal(syncedAgents.replace(/\r\n/g,"").includes("\n"),false,"expected pure CRLF after inline map sync");
+ assert.match(syncedAgents,/User before\./);
+ assert.match(syncedAgents,/User after\./);
+ assert.match(syncedAgents,/<!-- ty-context:index:begin -->/);
+ assert.match(syncedAgents,/`modules\/sky\.md` \[owns: src\/sky\/\*\*, src\/spot\/\*\*\] — Sky rules &lt;!-- do not break markers --&gt;/);
+ assert.doesNotMatch(syncedAgents,/modules\/old\.md/);
+ assert.deepEqual((await runSync(root)).changed,[]);
+
+ // Editing module prose does NOT churn AGENTS.md or trigger doctor drift.
+ await writeFile(path.join(root,"project_context/modules/sky.md"),"# Sky\nUpdated prose without changing context.toml.\n");
+ assert.deepEqual((await runSync(root)).changed,[]);
+ const activeDoc=await runDoctor(root);
+ assert.deepEqual(activeDoc.errors,[]);
+ assert.equal(activeDoc.inline_index?.state,"active");
+ assert.equal(activeDoc.inline_index?.warnings.length,0);
+ assert.match(activeDoc.info.join("\n"),/Inline Context map in AGENTS\.md: active/);
+
+ // Editing context.toml summary triggers doctor stale warning until sync is re-run.
+ await writeFile(manifestPath,`[[context]]
+path = "project_context/modules/sky.md"
+role = "subdomain"
+read_policy = "on-demand"
+owns = ["src/sky/**"]
+summary = "Updated sky summary"
+`);
+ const staleDoc=await runDoctor(root);
+ assert.equal(staleDoc.inline_index?.state,"stale");
+ assert.match(staleDoc.warnings.join("\n"),/out of sync with project_context\/context\.toml/);
+ assert.deepEqual((await runSync(root)).changed,["AGENTS.md"]);
+ assert.equal((await runDoctor(root)).inline_index?.state,"active");
+
+ // Explicit opt-out (inline_index: false) removes the map cleanly and stays idempotent.
+ const rawConfig=await readFile(configPath,"utf8");
+ await writeFile(configPath,`${rawConfig}\ninline_index: false\n`);
+ const offBeforeSync=await runDoctor(root);
+ assert.equal(offBeforeSync.inline_index?.state,"disabled");
+ assert.match(offBeforeSync.warnings.join("\n"),/while inline_index is off/);
+ assert.deepEqual((await runSync(root)).changed,["AGENTS.md"]);
+ const afterOff=await readFile(agentsPath,"utf8");
+ assert.doesNotMatch(afterOff,/ty-context:index:begin/);
+ assert.match(afterOff,/User before\./);
+ assert.match(afterOff,/User after\./);
+ assert.equal(afterOff.replace(/\r\n/g,"").includes("\n"),false,"expected pure CRLF after inline map removal");
+ assert.deepEqual((await runSync(root)).changed,[]);
+ const offAfterSync=await runDoctor(root);
+ assert.equal(offAfterSync.inline_index?.state,"disabled");
+ assert.equal(offAfterSync.inline_index?.warnings.length,0);
+
+ // Re-enabling auto mode with heavy user prose (> 20KB combined) auto-falls back cleanly to 3-layer without bloating AGENTS.md.
+ await writeFile(configPath,rawConfig);
+ await writeFile(agentsPath,`# Heavy Rules\n\n${"u".repeat(17_500)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ const capSync=await runSync(root);
+ assert.deepEqual(capSync.blocked,[]);
+ assert.match((capSync.notices ?? []).join("\n"),/Falling back to 3-layer/);
+ assert.doesNotMatch(await readFile(agentsPath,"utf8"),/ty-context:index:begin/);
+ const capDoc=await runDoctor(root);
+ assert.equal(capDoc.inline_index?.state,"auto_disabled_cap");
+ assert.equal(capDoc.inline_index?.warnings.length,0);
+
+ // Malformed inline index markers block without overwriting AGENTS.md.
+ const broken="User text\n<!-- ty-context:managed:begin -->\nOK\n<!-- ty-context:managed:end -->\n<!-- ty-context:index:begin -->\nUnclosed\n";
+ await writeFile(agentsPath,broken);
+ const blocked=await runSync(root);
+ assert.ok(blocked.blocked.some((line)=>line.includes("inline index")));
+ assert.equal(await readFile(agentsPath,"utf8"),broken);
+});
 test("top-level CLI handles --help, -h, --version, -v, and version",async()=>{
  const expectedVersion=JSON.parse(await readFile(path.join(repoRoot,"packages/ty-context/package.json"),"utf8")).version;
  for(const flag of ["--help","-h","help"]){

@@ -1,4 +1,9 @@
-export type { HarnessConfig, ManagedFile, SourceMapping } from "./lib/types.js";
+export type {
+  HarnessConfig,
+  InlineIndexMode,
+  ManagedFile,
+  SourceMapping,
+} from "./lib/types.js";
 export type {
   ContextCatalog,
   CatalogDiagnostic,
@@ -6,10 +11,21 @@ export type {
 export type {
   ContextIndexEntry,
   ContextIndexResult,
+  ContextForAdvisory,
   ContextForMatch,
   ContextForOptions,
   ContextForResult,
 } from "./lib/context-catalog/catalog-index.js";
+export type {
+  ContextHealthAdvisory,
+  DoctorOnDemandSummary,
+} from "./lib/context-catalog/catalog-health.js";
+export type { ContextDoctorOptions } from "./lib/context-doctor/context-doctor-types.js";
+export type {
+  DoctorDefaultFootprintSummary,
+  DoctorInlineIndexStatus,
+  DoctorReport,
+} from "./lib/doctor.js";
 export type {
   ContextManifest,
   ContextRole,

@@ -5,6 +5,8 @@ export interface ManagedBlockMarkers {
 
 export const MANAGED_BLOCK_START = "<!-- ty-context:managed:begin -->";
 export const MANAGED_BLOCK_END = "<!-- ty-context:managed:end -->";
+export const INLINE_INDEX_BLOCK_START = "<!-- ty-context:index:begin -->";
+export const INLINE_INDEX_BLOCK_END = "<!-- ty-context:index:end -->";
 export const LEGACY_PJSDLC_MANAGED_BLOCK_START =
   "<!-- pjsdlc:sdlc-harness:begin -->";
 export const LEGACY_PJSDLC_MANAGED_BLOCK_END =
@@ -38,6 +40,10 @@ export const AGENTS_BLOCK_MARKERS: ManagedBlockMarkers[] = [
     start: LEGACY_SDLC_MANAGED_BLOCK_START,
     end: LEGACY_SDLC_MANAGED_BLOCK_END,
   },
+];
+
+export const INLINE_INDEX_BLOCK_MARKERS: ManagedBlockMarkers[] = [
+  { start: INLINE_INDEX_BLOCK_START, end: INLINE_INDEX_BLOCK_END },
 ];
 
 export const MAKEFILE_BLOCK_MARKERS: ManagedBlockMarkers[] = [

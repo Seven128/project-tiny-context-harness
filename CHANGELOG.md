@@ -3,6 +3,18 @@
 All notable changes to **Tiny Context** (`project-tiny-context-harness`) are documented here.
 For full release artifacts and tags, see [GitHub Releases](https://github.com/Seven128/project-tiny-context-harness/releases).
 
+## [0.15.0] - 2026-12-13
+
+### Added
+- **Auto-bounded 2-layer inline Context Map (`inline_index: "auto"` default)**: `ty-context sync` now automatically embeds a static Context Map (`<!-- ty-context:index:begin/end -->`, containing defaults, paths, full `owns`, and 1-line summaries—excluding volatile byte/token counts and `archive` nodes) into `AGENTS.md` whenever on-demand nodes exist and stay within safety caps (`<= 12 KB` map and `<= 20 KB` total `AGENTS.md`), giving medium repos 1-hop direct module lookup and automatically falling back to 3-layer `context.toml` / `context for` lookup past the caps (or when `inline_index: false` is set in config).
+- **On-demand & routing health diagnostics in `doctor` (`--json` included)**: added `--json`, `--on-demand-file-soft-budget` (default `24 KB`, with `45 KB` single-read truncation warnings), `--context-match-soft-budget` (default `32 KB` multi-owner match-set totals derived from manifest probes without full-repo scanning), `owns`-less constraint-role warnings (counting `verification`/`deployment` in info only and ignoring `archive`), catch-all `owns` warnings, and inline Context Map sync drift checks—all nonblocking unless `--strict` is selected, without changing `validate-context`.
+- **Reading-window & blind-spot advisories in `context for` and `context inspect`**: surfaces oversized matched owners (`[large]` / `[large; >45KB read window]`), combined matched totals, `unowned_target` / `broad_fallback_target` hints on queried or `--git-diff` paths, and per-node `est_tokens` / `advisories` in `context inspect`.
+- **Context pruning & host hook guides**: added a 3-step Context Pruning Audit in `docs/adopt-existing-repo.md` and thin host `PreToolUse` / path-scoped rule recipes in `docs/agent-surface-recipes.md`.
+
+### Changed
+- **Refined L0 `AGENTS.md` managed contract**: updated `AGENTS_CORE.md` to support both 2-layer synced Context Maps and 3-layer lookup, emphasize reading oversized matched owners across chunks, prefer enforcing mechanical invariants in code (shared constants, types, lint, or tests) over prose, keep Context decoupled from code comments, colocate irreducible performance/memory/lifecycle/budget constraints with `owns`-anchored owners (scope → prevented cost → reassessment/deletion condition), and revise/prune Context in place rather than appending dated changelogs.
+- **Updated product spec & design principles**: documented the 2-layer vs. 3-layer trade-off, code vs. `grep` vs. Tiny Context vs. RAG boundaries, and awareness-over-rigidity rationale in `PROJECT_SPEC.md`, `docs/DESIGN_PRINCIPLES.md`, `docs/faq.md`, and READMEs.
+
 ## [0.14.1] - 2026-12-02
 
 ### Added

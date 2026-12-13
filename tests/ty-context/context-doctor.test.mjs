@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdtemp,writeFile,rm} from "node:fs/promises";
+import {mkdir,mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import {spawnSync} from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +7,8 @@ import {fileURLToPath} from "node:url";
 import test from "node:test";
 import {runInit} from "../../packages/ty-context/dist/lib/init.js";
 import {runDoctor} from "../../packages/ty-context/dist/lib/doctor.js";
+import {runSync} from "../../packages/ty-context/dist/lib/sync-engine.js";
+import {runValidator} from "../../packages/ty-context/dist/lib/validators.js";
 const cli=fileURLToPath(new URL("../../packages/ty-context/dist/cli.js",import.meta.url));
 test("doctor size advice is nonblocking by default and strict is an explicit choice",async(t)=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"tiny-doctor-"));t.after(()=>rm(root,{recursive:true,force:true}));
@@ -35,4 +37,150 @@ test("doctor default budgets warn on oversized single default files (6KB) and to
  assert.doesNotMatch(warnings,/Review long default Context when useful: project_context\/a\.md/);
  assert.match(warnings,/Review total default Context size when useful:/);
 });
+
+test("doctor surfaces on-demand bloat, aggregate match hotspots, unowned constraint roles, catch-all owns, and --json without breaking validate-context",async(t)=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),"tiny-doctor-ondemand-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ await runInit(root,{adopt:false,force:false});
+ await mkdir(path.join(root,"project_context","modules"),{recursive:true});
+ // 1. Exceeds 45KB single-read window (> 46,080 bytes)
+ await writeFile(path.join(root,"project_context/modules/huge-sky.md"),"# Sky\n"+"s".repeat(48_000)+"\n");
+ // 2. Two medium files (18KB + 18KB = 36KB > 32KB match budget) that overlap on src/billing/**
+ await writeFile(path.join(root,"project_context/modules/billing-ui.md"),"# Billing UI\n"+"b".repeat(18_500)+"\n");
+ await writeFile(path.join(root,"project_context/modules/billing-perf.md"),"# Billing Perf\n"+"p".repeat(18_500)+"\n");
+ // 3. Floating constraint node without owns (should warn)
+ await writeFile(path.join(root,"project_context/modules/floating-arch.md"),"# Floating Architecture\nNo owns declared.\n");
+ // 4. Operational nodes without owns (verification / deployment: info count only, NO warning)
+ await writeFile(path.join(root,"project_context/modules/verify-runbook.md"),"# Verification Runbook\n");
+ await writeFile(path.join(root,"project_context/modules/deploy-runbook.md"),"# Deployment Runbook\n");
+ // 5. Archive node without owns (ignored)
+ await writeFile(path.join(root,"project_context/modules/legacy-archive.md"),"# Archive\n");
+ // 6. Catch-all owns node (should warn)
+ await writeFile(path.join(root,"project_context/modules/catch-all.md"),"# Catch All\n");
+ // 7. Single-file medium node (> 24KB, < 45KB) that matches alone -> should NOT trigger aggregate match set
+ await writeFile(path.join(root,"project_context/modules/medium-solo.md"),"# Solo\n"+"m".repeat(26_000)+"\n");
+
+ await writeFile(path.join(root,"project_context/context.toml"),`[[context]]
+path = "project_context/modules/huge-sky.md"
+role = "subdomain"
+read_policy = "on-demand"
+owns = ["src/sky/**"]
+
+[[context]]
+path = "project_context/modules/billing-ui.md"
+role = "subdomain"
+read_policy = "on-demand"
+owns = ["src/billing/**"]
+
+[[context]]
+path = "project_context/modules/billing-perf.md"
+role = "foundation"
+read_policy = "on-demand"
+owns = ["src/billing/**"]
+
+[[context]]
+path = "project_context/modules/floating-arch.md"
+role = "architecture"
+read_policy = "on-demand"
+triggers = ["perf"]
+
+[[context]]
+path = "project_context/modules/verify-runbook.md"
+role = "verification"
+read_policy = "on-demand"
+triggers = ["verify"]
+
+[[context]]
+path = "project_context/modules/deploy-runbook.md"
+role = "deployment"
+read_policy = "on-demand"
+triggers = ["deploy"]
+
+[[context]]
+path = "project_context/modules/legacy-archive.md"
+role = "archive"
+read_policy = "on-demand"
+
+[[context]]
+path = "project_context/modules/catch-all.md"
+role = "contract"
+read_policy = "on-demand"
+owns = ["**"]
+
+[[context]]
+path = "project_context/modules/medium-solo.md"
+role = "domain"
+read_policy = "on-demand"
+owns = ["src/solo/**"]
+`);
+
+ // validate-context remains completely unaffected (zero hard errors).
+ const validation=await runValidator(root,"validate-context");
+ assert.deepEqual(validation.errors,[]);
+
+ const report=await runDoctor(root);
+ assert.deepEqual(report.errors,[]);
+ assert.ok(report.on_demand_summary);
+ assert.equal(report.on_demand_summary.file_count,9);
+ assert.equal(report.on_demand_summary.largest_file?.path,"project_context/modules/huge-sky.md");
+ assert.equal(report.on_demand_summary.unowned_operational_count,2);
+ assert.deepEqual(report.on_demand_summary.unowned_constraint_nodes,[{path:"project_context/modules/floating-arch.md",role:"architecture"}]);
+ assert.deepEqual(report.on_demand_summary.catch_all_owns,[{path:"project_context/modules/catch-all.md",patterns:["**"]}]);
+
+ const infoText=report.info.join("\n");
+ assert.match(infoText,/On-demand files: 9;/);
+ assert.match(infoText,/largest: project_context\/modules\/huge-sky\.md/);
+ assert.match(infoText,/verification\/deployment nodes without owns: 2/);
+
+ const warningText=report.warnings.join("\n");
+ assert.match(warningText,/exceeds typical single-read window of 46080 bytes.*huge-sky\.md/);
+ assert.match(warningText,/Review oversized on-demand Context when useful.*medium-solo\.md/);
+ assert.match(warningText,/Review combined Context size matched by src\/billing\/\*\*/);
+ assert.match(warningText,/Review on-demand architecture Context with no owns patterns.*floating-arch\.md/);
+ assert.match(warningText,/Review catch-all owns pattern on on-demand Context \(\*\*\).*catch-all\.md/);
+ assert.doesNotMatch(warningText,/verify-runbook\.md/);
+ assert.doesNotMatch(warningText,/deploy-runbook\.md/);
+ assert.doesNotMatch(warningText,/legacy-archive\.md/);
+
+ // CLI --json returns structured output, exits 0 non-strict and 1 under --strict.
+ const jsonRun=spawnSync(process.execPath,[cli,"doctor","--json"],{cwd:root,encoding:"utf8",windowsHide:true});
+ assert.equal(jsonRun.status,0,jsonRun.stderr);
+ const parsed=JSON.parse(jsonRun.stdout);
+ assert.equal(parsed.on_demand_summary.file_count,9);
+ assert.equal(parsed.on_demand_summary.oversized_files.length,2);
+ assert.ok(parsed.on_demand_summary.oversized_match_sets.some((entry)=>entry.representative_pattern==="src/billing/**"));
+
+ const strictJsonRun=spawnSync(process.execPath,[cli,"doctor","--json","--strict"],{cwd:root,encoding:"utf8",windowsHide:true});
+ assert.equal(strictJsonRun.status,1);
+
+ // Custom budget flags suppress or trigger warnings cleanly.
+ const relaxed=spawnSync(process.execPath,[cli,"doctor","--json","--on-demand-file-soft-budget","60000","--context-match-soft-budget","100000"],{cwd:root,encoding:"utf8",windowsHide:true});
+ assert.equal(relaxed.status,0,relaxed.stderr);
+ const relaxedParsed=JSON.parse(relaxed.stdout);
+ assert.equal(relaxedParsed.on_demand_summary.oversized_files.length,0);
+ assert.equal(relaxedParsed.on_demand_summary.oversized_match_sets.length,0);
+});
+
+test("schema-5 repo upgrades cleanly via upgrade --check (sync-only) and sync refreshes AGENTS.md managed block losslessly",async(t)=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),"tiny-v5-sync-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ await runInit(root,{adopt:false,force:false});
+ const agentsPath=path.join(root,"AGENTS.md");
+ await writeFile(agentsPath,"# Custom Project Rules\n\nKeep user prose intact.\n\n<!-- ty-context:managed:begin -->\n# Old managed block\n<!-- ty-context:managed:end -->\n");
+
+ const checkRun=spawnSync(process.execPath,[cli,"upgrade","--check","--json"],{cwd:root,encoding:"utf8",windowsHide:true});
+ assert.equal(checkRun.status,0,checkRun.stderr);
+ assert.equal(JSON.parse(checkRun.stdout).mode,"sync-only");
+
+ const synced=await runSync(root);
+ assert.deepEqual(synced.changed,["AGENTS.md"]);
+ assert.deepEqual(synced.blocked,[]);
+ const updated=await readFile(agentsPath,"utf8");
+ assert.match(updated,/Keep user prose intact\./);
+ assert.match(updated,/never append dated changelogs/);
+ assert.match(updated,/Prefer enforcing mechanical invariants in code/);
+ assert.match(updated,/owns`-anchored module, runtime-host, or shared-contract owner/);
+ assert.match(updated,/reassessment\/deletion condition/);
+ assert.doesNotMatch(updated,/local comment/);
+ assert.deepEqual((await runSync(root)).changed,[]);
+});
+
 

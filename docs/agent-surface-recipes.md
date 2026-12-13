@@ -42,3 +42,12 @@ Keep one shared durable memory source:
 - Run `npx --no-install ty-context doctor` to inspect observable startup shadowing (`AGENTS.override.md`, coexisting `GEMINI.md`, or `AGENTS.md` exceeding 24,000 bytes).
 
 Avoid splitting project memory into per-tool folders (`.codex/project_context/**`, `.claude/project_context/**`, `.cursor/project_context/**`); duplicated memory drifts immediately.
+
+## Optional Host Path-Triggered Injection (Hooks / Path-Scoped Rules)
+
+By default (`inline_index: "auto"`), `ty-context sync` embeds a compact static Context Map in `AGENTS.md` (within 12 KB map / 20 KB `AGENTS.md` safety caps) so every host sees `owns` routing on Turn 0 without extra tool calls. If your repository grows past the safety cap into 3-layer mode—or you want deterministic push injection on file edits—hosts that support tool hooks or path-scoped rules can wrap `ty-context context for` directly against `project_context/context.toml` without duplicating rules:
+
+- **Pre-edit / pre-read tool hook (e.g. Claude Code `PreToolUse`)**: extract the target file path from the tool input and run `npx --no-install ty-context context for "<path>"` (returning matched owning doc paths/summaries to the agent once per session before edits).
+- **Path-scoped host rules (e.g. Cursor `.cursor/rules/*.mdc` `globs` or Claude Code `.claude/rules/` `paths`)**: keep each host rule as a 2-line pointer (`Read project_context/<owner>.md before modifying files matching <glob>.`) rather than copying the Context body into the host rule file.
+
+Keeping `project_context/context.toml` as the single routing source ensures host adapters never drift from durable Context.

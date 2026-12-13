@@ -1,8 +1,15 @@
 import path from "node:path";
 import type { DefaultContextSelectionReason } from "./catalog-default-footprint.js";
+import {
+  buildContextForAdvisories,
+  estimateTokens,
+  type ContextForAdvisory,
+} from "./catalog-health.js";
 import { compareUtf8Paths, normalizeContextPath } from "./catalog-paths.js";
 import type { ContextRole } from "./catalog-portable-contract.js";
 import type { CatalogDiagnostic, ContextCatalog } from "./catalog-types.js";
+
+export { estimateTokens, type ContextForAdvisory } from "./catalog-health.js";
 
 const CORE_ROLES = new Map<string, ContextRole>([
   ["project_context/global.md", "global"],
@@ -40,6 +47,8 @@ export interface ContextForOptions {
   targets?: string[];
   queries?: string[];
   with_defaults?: boolean;
+  on_demand_file_soft_budget_bytes?: number;
+  context_match_soft_budget_bytes?: number;
 }
 
 export interface ContextForMatch {
@@ -55,12 +64,11 @@ export interface ContextForResult {
   queries: string[];
   with_defaults: boolean;
   matches: ContextForMatch[];
+  total_bytes: number;
+  total_est_tokens: number;
+  advisories: ContextForAdvisory[];
   default_files: string[];
   diagnostics: CatalogDiagnostic[];
-}
-
-export function estimateTokens(bytes: number): number {
-  return bytes <= 0 ? 0 : Math.ceil(bytes / 4);
 }
 
 export function buildContextIndex(catalog: ContextCatalog): ContextIndexResult {
@@ -91,16 +99,19 @@ export function buildContextIndex(catalog: ContextCatalog): ContextIndexResult {
       path: registered.path,
       source: registered.source,
       role: registered.role,
-      read_policy: registered.read_policy ?? (isArea ? (registered.area?.default ? "default" : "on-demand") : "on-demand"),
+      read_policy:
+        registered.read_policy ??
+        (isArea
+          ? registered.area?.default
+            ? "default"
+            : "on-demand"
+          : "on-demand"),
       default: reasons.length > 0,
       default_reasons: reasons,
       area_id: registered.area?.id ?? null,
       area_root: registered.area?.root ?? null,
       owns: [...(registered.context?.owns ?? [])],
-      summary:
-        registered.area?.summary ??
-        registered.context?.summary ??
-        null,
+      summary: registered.area?.summary ?? registered.context?.summary ?? null,
       read_when: registered.context?.read_when ?? null,
       triggers: [...(registered.context?.triggers ?? [])],
       bytes,
@@ -207,7 +218,8 @@ export function normalizeTargetPath(
       throw new Error(`Target path escapes repository root: ${rawTarget}`);
     candidate = rel.replaceAll("\\", "/") || ".";
   }
-  const normalized = normalizeContextPath(candidate).replace(/\/+$/u, "") || ".";
+  const normalized =
+    normalizeContextPath(candidate).replace(/\/+$/u, "") || ".";
   if (
     normalized.startsWith("/") ||
     normalized.split("/").some((segment) => segment === "..")
@@ -216,7 +228,10 @@ export function normalizeTargetPath(
   return normalized;
 }
 
-export function matchOwnPattern(rawPattern: string, rawTarget: string): boolean {
+export function matchOwnPattern(
+  rawPattern: string,
+  rawTarget: string,
+): boolean {
   const pattern = normalizeContextPath(rawPattern).replace(/\/+$/u, "") || ".";
   const target = normalizeContextPath(rawTarget).replace(/\/+$/u, "") || ".";
   if (pattern === ".") return true;
@@ -323,8 +338,7 @@ export function resolveContextForTargets(
         hitFields.push("summary");
       if (entry.read_when?.toLowerCase().includes(needle))
         hitFields.push("read_when");
-      if (entry.area_id?.toLowerCase().includes(needle))
-        hitFields.push("area");
+      if (entry.area_id?.toLowerCase().includes(needle)) hitFields.push("area");
       if (entry.role?.toLowerCase().includes(needle)) hitFields.push("role");
       if (entry.path.toLowerCase().includes(needle)) hitFields.push("path");
       if (hitFields.length > 0) {
@@ -350,12 +364,26 @@ export function resolveContextForTargets(
         compareUtf8Paths(left.entry.path, right.entry.path),
     );
 
+  const totalBytes = matches.reduce((sum, match) => sum + match.entry.bytes, 0);
+  const advisories = buildContextForAdvisories({
+    entries: index.entries,
+    targets,
+    matches,
+    total_bytes: totalBytes,
+    match_target: matchOwnPattern,
+    on_demand_file_soft_budget_bytes: options.on_demand_file_soft_budget_bytes,
+    context_match_soft_budget_bytes: options.context_match_soft_budget_bytes,
+  });
+
   return {
     complete: index.complete,
     targets,
     queries,
     with_defaults: withDefaults,
     matches,
+    total_bytes: totalBytes,
+    total_est_tokens: estimateTokens(totalBytes),
+    advisories,
     default_files: index.entries
       .filter((entry) => entry.default)
       .map((entry) => entry.path),
@@ -397,15 +425,34 @@ export function renderContextForText(result: ContextForResult): string {
     : "Incomplete matched Context owners";
   lines.push(`${header} (${result.matches.length}):`);
   if (result.matches.length === 0) {
-    lines.push("  (no specific matches; inspect default Context or run context list --index)");
+    lines.push(
+      "  (no specific matches; inspect default Context or run context list --index)",
+    );
   }
+  const oversizedByPath = new Map(
+    result.advisories
+      .filter(
+        (advisory) =>
+          advisory.code === "oversized_match" && advisory.path !== undefined,
+      )
+      .map((advisory) => [advisory.path!, advisory]),
+  );
   for (const match of result.matches) {
     const scopeTag = match.in_default ? "default" : "on-demand";
     const description = match.entry.summary ?? match.entry.read_when;
     const suffix = description ? ` — ${description}` : "";
+    const oversized = oversizedByPath.get(match.entry.path);
+    const sizeNote = oversized
+      ? oversized.exceeds_single_read_window
+        ? " [large; >45KB read window]"
+        : " [large]"
+      : "";
     lines.push(
-      `  ${match.entry.path} [${scopeTag}; ${match.reasons.join(", ")}] (~${match.entry.est_tokens}t)${suffix}`,
+      `  ${match.entry.path} [${scopeTag}; ${match.reasons.join(", ")}] (~${match.entry.est_tokens}t)${sizeNote}${suffix}`,
     );
+  }
+  for (const advisory of result.advisories) {
+    lines.push(`advisory: ${advisory.message}`);
   }
   for (const diagnostic of result.diagnostics) {
     lines.push(`${diagnostic.severity}: ${diagnostic.message}`);
@@ -478,7 +525,10 @@ function matchSegment(pattern: string, segment: string): boolean {
   let star = -1;
   let match = 0;
   while (s < segment.length) {
-    if (p < pattern.length && (pattern[p] === "?" || pattern[p] === segment[s])) {
+    if (
+      p < pattern.length &&
+      (pattern[p] === "?" || pattern[p] === segment[s])
+    ) {
       p += 1;
       s += 1;
     } else if (p < pattern.length && pattern[p] === "*") {

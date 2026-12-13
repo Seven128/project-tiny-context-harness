@@ -157,10 +157,10 @@ Tiny Context splits project memory into 4 layers by change frequency so fresh se
 
 | Layer | File | When it's loaded | What goes here |
 | --- | --- | --- | --- |
-| **L0** | `AGENTS.md` (managed block) | Always (~500 tokens) | Short read/write contract and evidence/authorization boundaries |
-| **L1** | `project_context/context.toml` | When locating docs | Compact map binding code folder globs (`owns`) to owning docs |
-| **L2** | `project_context/**/*.md` | Only matched/default docs | Settled goals, non-goals, decision rationale, boundaries, test entrypoints |
-| **L3** | Code, tests, design specs | On demand while coding | Exact implementation values, API contracts, adopted design prototypes |
+| **L0 + L1 (2-layer default)** | `AGENTS.md` (managed block + auto-synced Context Map) | Always (~640t contract + compact static `owns` map when `<= 12 KB` / `AGENTS.md <= 20 KB`) | Short read/write contract + 1-hop static directory derived from `context.toml` (auto-falls back to 3-layer `context.toml` lookup past safety caps) |
+| **L1 (source of truth)** | `project_context/context.toml` | Source for `sync`, `doctor`, and `context for` | Canonical map binding code folder globs (`owns`) and 1-line summaries to owning docs |
+| **L2** | `project_context/**/*.md` | Only default + matched module docs | Irreducible non-code intent, non-goals, decision rationale with deletion conditions, boundaries, test entrypoints |
+| **L3** | Code, types, checks, design specs | On demand via `grep`/read while coding | Exact implementation values, mechanical invariants (shared constants/types/assertions), adopted design prototypes |
 
 ### Mapping Code Folders to Docs (`project_context/context.toml`)
 
@@ -191,13 +191,13 @@ Matched Context owners (2):
   project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
 ```
 
-> **When to layer vs. keep it flat**: For small repos (3–5 docs well under the 16 KB default budget), keep them in defaults and read in one turn instead of adding extra tool-call hops. Split into `on-demand` + `owns` once module docs grow, and use RAG/code-search for massive enterprise wikis or open-ended queries ([full trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
+> **Scale-proportional loading**: For small repos (3–5 docs under 16 KB), keep them in defaults and read in one turn (no inline map is emitted). For medium repos (~10–50 docs), `ty-context sync` defaults to **2-layer mode (`inline_index: "auto"`)**, embedding a static Context Map (paths, `owns`, and 1-line summaries—no volatile byte counts) into `AGENTS.md` so agents jump straight to the right module in 1 hop instead of paying an extra lookup round-trip or forgetting to check `context.toml`. Once a repo outgrows the 12 KB map / 20 KB `AGENTS.md` safety caps (or sets `inline_index: false`), `sync` seamlessly falls back to **3-layer lookup** (`context.toml` / `context for`). Use `grep`/code-search for code-recoverable symbols and RAG for massive enterprise wikis ([full trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
 
 ### Key Features
 
-1. **Size limits**: keeps startup memory thin—`AGENTS.md` stays around ~500 tokens (with a 24 KB truncation warning), and `doctor` watches soft budgets on default-loaded docs (**6 KB** per file, **16 KB** total) plus config shadowing (`AGENTS.override.md` / `GEMINI.md`) so docs do not silently bloat.
-2. **Focused scope, exact lookup**: stores only settled, non-code facts from this project's R&D lifecycle (no personal cross-project notes, no task progress logs). Because the scope stays narrow, the full module list fits cheaply in `context.toml` with `owns` folder mappings—giving you exact file and `--git-diff` lookups without relying on fuzzy search.
-3. **Progressive loading**: expands layer by layer (L0 → L1 → L2 → L3), so a fresh agent loads only the 1–2 docs relevant to the files you touch while skipping unrelated modules.
+1. **Size & routing health**: keeps startup and on-demand memory readable—`AGENTS.md` stays compact (~640t contract + auto-bounded Context Map guarded at **20 KB** ahead of the **24 KB** host cap), and `doctor` (including `--json` / `--strict`) watches advisory soft budgets on default docs (**6 KB** per file, **16 KB** total), on-demand docs (**24 KB** per file with a **45 KB** single-read truncation warning, **32 KB** multi-owner match sets), `owns`-less constraint nodes, catch-all `owns`, inline Context Map sync drift, and config shadowing (`AGENTS.override.md` / `GEMINI.md`), while `context for` flags oversized matches and broad-fallback or unowned edited paths.
+2. **Code enforces mechanics; Context keeps irreducible intent**: prefer shared constants, types, lint, or tests for mechanical invariants and `grep` for implementation details. Store only non-code intent, non-goals, unknown-unknown pitfalls, and tradeoffs with deletion conditions—edited and pruned in place (never appended by date), and cleanly decoupled from code comments.
+3. **Auto-bounded 2-layer → 3-layer progressive loading**: 95%+ of module body prose stays strictly on-demand so editing Module A never loads Modules B–Z; medium repos get 1-hop direct reading from `AGENTS.md` while giant repos degrade automatically to 3-layer lookup with zero migration.
 4. **Lightweight**: starts with just 4 plain-text files in Git—no vector database, no background daemon, no LLM calls, optional CLI, and zero lock-in to any single editor or coding agent.
 
 > Note: `validate-context` and `doctor` check structure and size budgets only—tests, CI, and human review still own code correctness, and we make no unverified speedup claims ([evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)).
@@ -238,7 +238,7 @@ See the full [Comparison Guide](https://github.com/Seven128/project-tiny-context
 
 <br />
 
-- **Source version**: `0.14.1` | **Schema**: `5` (`upgrade-required` from schema 4)
+- **Source version**: `0.15.0` | **Schema**: `5` (`upgrade-required` from schema 4)
 
 ### Safe File Maintenance & Sync
 
@@ -249,11 +249,12 @@ npx --no-install ty-context context register --path project_context/payments.md 
 npx --no-install ty-context context move --from project_context/payments.md --to project_context/billing.md [--apply]
 npx --no-install ty-context context transaction status|complete|rollback
 
-# Refresh only the AGENTS.md managed block without touching your prose
+# Refresh the AGENTS.md managed contract and auto-bounded inline Context Map without touching your prose
+# (Set `inline_index: false` in .agent/config.yaml to stay in 3-layer mode)
 npx --no-install ty-context sync
 
-# Strict budget check / custom soft budgets
-npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>]
+# Strict budget check, JSON output, or custom soft budgets
+npx --no-install ty-context doctor [--strict] [--json] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>] [--on-demand-file-soft-budget <bytes>] [--context-match-soft-budget <bytes>]
 ```
 
 - **Recoverable file mutations**: `register` and `move` dry-run by default; `--apply` uses path-safety checks, CAS byte comparisons, lossless manifest patching, and recoverable `context-mutation-journal-v3` journals (recovery-compatible with `context-mutation-journal-v2`; unrecognized `pre-v2` journals require manual recovery with a matching old version; no `--force` bypass; multi-file writes are recoverable rather than claimed to be physically atomic).

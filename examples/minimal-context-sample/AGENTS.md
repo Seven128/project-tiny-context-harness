@@ -22,11 +22,20 @@ Read the relevant Context before changing sample code. If a change creates a dur
 <!-- ty-context:managed:begin -->
 # Tiny Context development contract
 
-Start with `project_context/global.md` and project-declared defaults (`ty-context context list --default` or read `project_context/context.toml`; pre-schema-5 also defaults to `architecture.md`). Locate relevant on-demand owners via `context.toml` (`areas`, `owns`, `summary`/`read_when`) or `ty-context context list --index` / `ty-context context for <path>` without waiting for trigger keywords. Reuse unchanged reads; never install a CLI over the network just to read files. A failed query is incomplete, not empty; reading adjacent areas or workspaces never grants edit authority.
+Start with `project_context/global.md` and project-declared defaults (`default_files`, default areas, or the synced Context Map below). Locate relevant on-demand owners from the synced Context Map in this file when present, or via `project_context/context.toml` (`areas`, `owns`, `summary`/`read_when`) / `ty-context context for <path>` without waiting for trigger keywords; read oversized matched owners completely across chunks rather than skimming past constraints. Reuse unchanged reads; never install a CLI over the network just to read files. A failed query is incomplete, not empty; reading adjacent areas or workspaces never grants edit authority.
 
-Apply first principles and objective calibration: break down ultimate goals, current reality, and hard constraints, and test premises before acting. Keep conclusions bounded by observed evidence, check counterexamples and failure modes, and never inflate partial passes, theoretical feasibility, or unverified assumptions into completion or viability.
+Apply first principles and objective calibration in reasoning and replies: lead with the ultimate goal and current context (scenario constraints and core invariants); keep steps, mechanisms, and jargon secondary, concise, and accurate rather than a play-by-play. Test premises before acting, keep conclusions bounded by observed evidence and failure modes, and never inflate partial passes, feasibility, or unverified assumptions into completion or viability.
 
 Work within user and host authorization: handle routine reversible details directly, ask only for new authorization or genuine product/design tradeoffs (continuing independent work while waiting), preserve unrelated changes, and distinguish requirements from current implementation. Reading, discussion, and audit never authorize edits. Report actual outcomes, tradeoffs, unverified scope, and required human actions plainly—installed instructions, structural checks, previews, historical runs, tool success, and subagent summaries do not prove correctness or compliance.
 
-Update the owning Context only when durable facts change (goals, boundaries, adopted or rejected choices with rationale and reassessment conditions, entrypoints, controlling-source pointers). Reference exact code or design values rather than copying them; keep resources, plans, task progress, and evidence outside `project_context/**`. No role workflow, mandatory artifact, or machine Gate is required; optional workflow skills (`ty-context skill list`) are available on demand.
+Update the owning Context in place only when durable facts change—never append dated changelogs (leave history to Git). Prefer enforcing mechanical invariants in code (shared constants, types, lint, or tests) rather than repeating them in prose; keep Context for irreducible intent, non-goals, entrypoints, controlling-source pointers, and non-obvious performance, memory, lifecycle, or payload/budget constraints in their `owns`-anchored module, runtime-host, or shared-contract owner (not pathless global grab-bags). Record each tradeoff or constraint with scope, prevented cost, and reassessment/deletion condition, and delete obsolete entries in place when requirements or limits change. Reference exact code or design values rather than copying them; keep resources, plans, task progress, and evidence outside `project_context/**`. No role workflow, mandatory artifact, or machine Gate is required.
 <!-- ty-context:managed:end -->
+
+<!-- ty-context:index:begin -->
+## Context Map (`project_context/context.toml`)
+
+All paths are under `project_context/`. Read defaults first, then open only the on-demand owners matching your edited paths or topic (`ty-context context for --git-diff` checks batch changes).
+
+- Defaults: `architecture.md`, `areas/main.md` (`.`), `global.md`
+- `areas/main/verification.md` [verification] — when changing label suggestion behavior or checking the sample
+<!-- ty-context:index:end -->

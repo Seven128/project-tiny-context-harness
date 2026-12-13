@@ -104,7 +104,9 @@ export async function planSchema5Retirement(
       after: stringifyYaml(next),
       reason: "schema-5 configuration; preserve unrelated user fields",
     });
-    const startup = await prepareStartupInstructions(repository);
+    const startup = await prepareStartupInstructions(repository, {
+      manifestOverride: defaults.content,
+    });
     result.blockers.push(...startup.blocked);
     if (startup.content !== undefined)
       result.files.push({

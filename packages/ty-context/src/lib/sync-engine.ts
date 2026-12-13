@@ -1,7 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { readConfig } from "./config.js";
+import { CONTEXT_MANIFEST_PATH } from "./context-manifest.js";
+import { loadContextCatalog } from "./context-catalog/catalog-load.js";
+import { buildContextIndex } from "./context-catalog/catalog-index.js";
+import {
+  buildInlineIndexBlock,
+  INLINE_INDEX_MAX_AGENTS_BYTES,
+  INLINE_INDEX_MAX_BLOCK_BYTES,
+} from "./context-catalog/catalog-inline-index.js";
+import type { ContextCatalog } from "./context-catalog/catalog-types.js";
 import {
   AGENTS_BLOCK_MARKERS,
+  INLINE_INDEX_BLOCK_MARKERS,
   MANAGED_BLOCK_START,
   MANAGED_BLOCK_END,
   type ManagedBlockMarkers,
@@ -12,6 +22,7 @@ import { captureMutationFileState } from "./context-mutation/mutation-file-state
 import { assertNoUnfinishedContextMutation } from "./context-mutation/mutation-command-support.js";
 import { withMaintenanceLock } from "./maintenance-lock.js";
 import { writeMaintenanceText } from "./maintenance-write.js";
+import type { InlineIndexMode } from "./types.js";
 
 export interface SyncReport {
   changed: string[];
@@ -19,15 +30,39 @@ export interface SyncReport {
   blocked: string[];
   notices?: string[];
 }
+
+export interface PrepareStartupOptions {
+  inlineIndexMode?: InlineIndexMode;
+  manifestOverride?: string;
+}
+
+export interface AgentsInlineIndexInspection {
+  mode: InlineIndexMode;
+  state:
+    | "active"
+    | "missing"
+    | "stale"
+    | "auto_disabled_cap"
+    | "disabled"
+    | "no_on_demand"
+    | "invalid_markers";
+  block_bytes: number;
+  agents_bytes: number;
+  detail?: string;
+  warnings: string[];
+}
+
 export function emptySyncReport(): SyncReport {
   return { changed: [], skipped: [], blocked: [] };
 }
+
 export async function runSync(repository: string): Promise<SyncReport> {
   await assertSupportedSchema(repository, "sync");
   return withMaintenanceLock(repository, "sync", () =>
     syncStartupInstructions(repository),
   );
 }
+
 // Upgrade calls this while holding the same maintenance lock, after its own publication checks.
 export async function syncStartupInstructions(
   repository: string,
@@ -56,8 +91,14 @@ export async function syncStartupInstructions(
     before,
     content: next,
     blocked,
-  } = await prepareStartupInstructions(repository);
+    notices,
+  } = await prepareStartupInstructions(repository, {
+    inlineIndexMode: config.inline_index ?? "auto",
+  });
   report.blocked.push(...blocked);
+  if (notices.length > 0) {
+    report.notices = [...(report.notices ?? []), ...notices];
+  }
   if (next !== undefined) {
     const changed = await writeMaintenanceText(
       repository,
@@ -69,8 +110,13 @@ export async function syncStartupInstructions(
   }
   return report;
 }
-export async function prepareStartupInstructions(repository: string) {
+
+export async function prepareStartupInstructions(
+  repository: string,
+  options: PrepareStartupOptions = {},
+) {
   const report = emptySyncReport();
+  const notices: string[] = [];
   const before = await captureMutationFileState(repository, "AGENTS.md");
   const existing = before.bytes_base64
     ? Buffer.from(before.bytes_base64, "base64").toString("utf8")
@@ -79,35 +125,379 @@ export async function prepareStartupInstructions(repository: string) {
     packageAssetPath("agents", "AGENTS_CORE.md"),
     "utf8",
   );
-  const found = findManagedBlock(existing, AGENTS_BLOCK_MARKERS);
-  const eol = detectPreferredLineEnding(existing, found);
+  const managedFound = findManagedBlock(existing, AGENTS_BLOCK_MARKERS);
+  const indexFound = findManagedBlock(existing, INLINE_INDEX_BLOCK_MARKERS);
+
+  if (managedFound.status === "invalid") {
+    report.blocked.push(`AGENTS.md: ${managedFound.reason}`);
+  }
+  if (indexFound.status === "invalid") {
+    report.blocked.push(`AGENTS.md: inline index ${indexFound.reason}`);
+  }
+  if (
+    managedFound.status === "found" &&
+    indexFound.status === "found" &&
+    blocksOverlap(managedFound, indexFound)
+  ) {
+    report.blocked.push(
+      "AGENTS.md: managed block and inline index block markers overlap",
+    );
+  }
+  if (report.blocked.length > 0) {
+    return { before, content: undefined, blocked: report.blocked, notices };
+  }
+
+  const eol = detectPreferredLineEnding(existing, [managedFound, indexFound]);
   const normalizedCore = core.replace(/\r\n/gu, "\n").trim();
   const block = [MANAGED_BLOCK_START, normalizedCore, MANAGED_BLOCK_END]
     .join("\n")
     .replace(/\n/gu, eol);
-  const next = mergeManagedBlock({
+  const afterManaged = mergeManagedBlock({
     existing,
     block,
     eol,
-    found,
+    found: managedFound,
     pathLabel: "AGENTS.md",
     insert: "append",
     report,
   });
-  return { before, content: next, blocked: report.blocked };
+  if (afterManaged === undefined) {
+    return { before, content: undefined, blocked: report.blocked, notices };
+  }
+
+  let mode = options.inlineIndexMode;
+  if (mode === undefined) {
+    try {
+      mode = (await readConfig(repository)).inline_index ?? "auto";
+    } catch {
+      mode = "auto";
+    }
+  }
+
+  const inlineResult = await applyInlineIndexToAgents({
+    repository,
+    agentsContent: afterManaged,
+    eol,
+    mode,
+    manifestOverride: options.manifestOverride,
+  });
+  notices.push(...inlineResult.notices);
+  return {
+    before,
+    content: inlineResult.content,
+    blocked: report.blocked,
+    notices,
+  };
+}
+
+export function inspectAgentsInlineIndex(input: {
+  agentsContent: string;
+  catalog: ContextCatalog;
+  mode: InlineIndexMode;
+}): AgentsInlineIndexInspection {
+  const { agentsContent, catalog, mode } = input;
+  const agentsBytes = Buffer.byteLength(agentsContent, "utf8");
+  const managedFound = findManagedBlock(agentsContent, AGENTS_BLOCK_MARKERS);
+  const indexFound = findManagedBlock(
+    agentsContent,
+    INLINE_INDEX_BLOCK_MARKERS,
+  );
+
+  if (indexFound.status === "invalid") {
+    return {
+      mode,
+      state: "invalid_markers",
+      block_bytes: 0,
+      agents_bytes: agentsBytes,
+      warnings: [
+        `AGENTS.md has malformed inline Context map markers (${indexFound.reason}).`,
+      ],
+    };
+  }
+  if (
+    managedFound.status === "found" &&
+    indexFound.status === "found" &&
+    blocksOverlap(managedFound, indexFound)
+  ) {
+    return {
+      mode,
+      state: "invalid_markers",
+      block_bytes: 0,
+      agents_bytes: agentsBytes,
+      warnings: [
+        "AGENTS.md managed block and inline Context map markers overlap.",
+      ],
+    };
+  }
+
+  const currentBlockBytes =
+    indexFound.status === "found"
+      ? Buffer.byteLength(
+          agentsContent.slice(
+            indexFound.startIndex,
+            indexFound.endIndex + indexFound.markers.end.length,
+          ),
+          "utf8",
+        )
+      : 0;
+
+  if (mode === "off") {
+    return {
+      mode,
+      state: "disabled",
+      block_bytes: currentBlockBytes,
+      agents_bytes: agentsBytes,
+      warnings:
+        indexFound.status === "found"
+          ? [
+              "AGENTS.md still contains an inline Context map while inline_index is off; run ty-context sync to remove it.",
+            ]
+          : [],
+    };
+  }
+
+  const index = buildContextIndex(catalog);
+  const expectedLf = buildInlineIndexBlock(index, "\n");
+  if (expectedLf === null) {
+    return {
+      mode,
+      state: "no_on_demand",
+      block_bytes: currentBlockBytes,
+      agents_bytes: agentsBytes,
+      warnings:
+        indexFound.status === "found"
+          ? [
+              "AGENTS.md still contains an inline Context map with no on-demand Context entries; run ty-context sync to clean it up.",
+            ]
+          : [],
+    };
+  }
+
+  const eol = detectPreferredLineEnding(agentsContent, [
+    managedFound,
+    indexFound,
+  ]);
+  const expectedEol = buildInlineIndexBlock(index, eol)!;
+  const candidate = upsertInlineIndexBlock(agentsContent, expectedEol, eol);
+  const expectedBytes = Buffer.byteLength(expectedEol, "utf8");
+  const candidateBytes = Buffer.byteLength(candidate, "utf8");
+
+  if (
+    expectedBytes > INLINE_INDEX_MAX_BLOCK_BYTES ||
+    candidateBytes > INLINE_INDEX_MAX_AGENTS_BYTES
+  ) {
+    const detail = `map ${expectedBytes} B, total AGENTS.md would be ${candidateBytes} B (caps: ${INLINE_INDEX_MAX_BLOCK_BYTES} B map / ${INLINE_INDEX_MAX_AGENTS_BYTES} B AGENTS.md)`;
+    return {
+      mode,
+      state: "auto_disabled_cap",
+      block_bytes: currentBlockBytes,
+      agents_bytes: agentsBytes,
+      detail,
+      warnings:
+        indexFound.status === "found"
+          ? [
+              `AGENTS.md still contains an inline Context map that exceeds safety caps (${detail}); run ty-context sync to fall back to 3-layer lookup.`,
+            ]
+          : [],
+    };
+  }
+
+  if (indexFound.status === "missing") {
+    return {
+      mode,
+      state: "missing",
+      block_bytes: 0,
+      agents_bytes: agentsBytes,
+      warnings: [
+        "AGENTS.md is missing the synced inline Context map for project_context/context.toml; run ty-context sync.",
+      ],
+    };
+  }
+
+  const existingNormalized = agentsContent
+    .slice(
+      indexFound.startIndex,
+      indexFound.endIndex + indexFound.markers.end.length,
+    )
+    .replace(/\r\n/gu, "\n");
+  if (existingNormalized !== expectedLf) {
+    return {
+      mode,
+      state: "stale",
+      block_bytes: currentBlockBytes,
+      agents_bytes: agentsBytes,
+      warnings: [
+        "AGENTS.md inline Context map is out of sync with project_context/context.toml; run ty-context sync.",
+      ],
+    };
+  }
+
+  return {
+    mode,
+    state: "active",
+    block_bytes: currentBlockBytes,
+    agents_bytes: agentsBytes,
+    warnings: [],
+  };
+}
+
+async function applyInlineIndexToAgents(input: {
+  repository: string;
+  agentsContent: string;
+  eol: "\r\n" | "\n";
+  mode: InlineIndexMode;
+  manifestOverride?: string;
+}): Promise<{ content: string; notices: string[] }> {
+  const { repository, agentsContent, eol, mode, manifestOverride } = input;
+  if (mode === "off") {
+    return {
+      content: removeInlineIndexBlock(agentsContent, eol),
+      notices: [],
+    };
+  }
+
+  let catalog: ContextCatalog;
+  try {
+    catalog = await loadContextCatalog(
+      repository,
+      manifestOverride !== undefined
+        ? {
+            file_overrides: new Map([
+              [CONTEXT_MANIFEST_PATH, Buffer.from(manifestOverride, "utf8")],
+            ]),
+          }
+        : {},
+    );
+  } catch {
+    return {
+      content: agentsContent,
+      notices: [
+        "Inline Context map skipped because project_context/context.toml could not be loaded; fix it and re-run sync.",
+      ],
+    };
+  }
+
+  const fatalManifestError = catalog.diagnostics.some(
+    (entry) =>
+      entry.code === "context_manifest_parse" ||
+      entry.code === "context_manifest_missing",
+  );
+  if (!catalog.manifest || fatalManifestError) {
+    return {
+      content: agentsContent,
+      notices: [
+        "Inline Context map skipped because project_context/context.toml is missing or invalid; fix it and re-run sync.",
+      ],
+    };
+  }
+
+  const index = buildContextIndex(catalog);
+  const indexBlock = buildInlineIndexBlock(index, eol);
+  if (indexBlock === null) {
+    return {
+      content: removeInlineIndexBlock(agentsContent, eol),
+      notices: [],
+    };
+  }
+
+  const withIndex = upsertInlineIndexBlock(agentsContent, indexBlock, eol);
+  const blockBytes = Buffer.byteLength(indexBlock, "utf8");
+  const totalBytes = Buffer.byteLength(withIndex, "utf8");
+  if (
+    blockBytes > INLINE_INDEX_MAX_BLOCK_BYTES ||
+    totalBytes > INLINE_INDEX_MAX_AGENTS_BYTES
+  ) {
+    return {
+      content: removeInlineIndexBlock(agentsContent, eol),
+      notices: [
+        `Inline Context map omitted (${blockBytes} B map; total AGENTS.md would be ${totalBytes} B, exceeding ${INLINE_INDEX_MAX_BLOCK_BYTES} B map / ${INLINE_INDEX_MAX_AGENTS_BYTES} B AGENTS.md safety cap). Falling back to 3-layer context.toml / context for lookup.`,
+      ],
+    };
+  }
+
+  return { content: withIndex, notices: [] };
+}
+
+function upsertInlineIndexBlock(
+  text: string,
+  indexBlock: string,
+  eol: "\r\n" | "\n",
+): string {
+  const existingIndex = findManagedBlock(text, INLINE_INDEX_BLOCK_MARKERS);
+  if (existingIndex.status === "found") {
+    const before = text.slice(0, existingIndex.startIndex);
+    const rawAfter = text.slice(
+      existingIndex.endIndex + existingIndex.markers.end.length,
+    );
+    const after = /^[ \t\r\n]*$/u.test(rawAfter)
+      ? rawAfter.replace(/\r?\n/gu, eol)
+      : rawAfter;
+    return `${before}${indexBlock}${after}`;
+  }
+
+  const managed = findManagedBlock(text, AGENTS_BLOCK_MARKERS);
+  if (managed.status === "found") {
+    const insertAt = managed.endIndex + managed.markers.end.length;
+    const before = text.slice(0, insertAt);
+    const rawAfter = text.slice(insertAt);
+    if (/^[ \t\r\n]*$/u.test(rawAfter)) {
+      return `${before}${eol}${eol}${indexBlock}${eol}`;
+    }
+    return `${before}${eol}${eol}${indexBlock}${eol}${eol}${rawAfter.replace(/^(?:\r?\n)+/u, "")}`;
+  }
+
+  if (!text.trim()) {
+    return `${indexBlock}${eol}`;
+  }
+  return `${text.trimEnd()}${eol}${eol}${indexBlock}${eol}`;
+}
+
+function removeInlineIndexBlock(text: string, eol: "\r\n" | "\n"): string {
+  const existingIndex = findManagedBlock(text, INLINE_INDEX_BLOCK_MARKERS);
+  if (existingIndex.status !== "found") return text;
+  const before = text.slice(0, existingIndex.startIndex);
+  const after = text.slice(
+    existingIndex.endIndex + existingIndex.markers.end.length,
+  );
+  const beforeBlank = /^[ \t\r\n]*$/u.test(before);
+  const afterBlank = /^[ \t\r\n]*$/u.test(after);
+  if (beforeBlank && afterBlank) return "";
+  if (afterBlank) {
+    return `${before.replace(/[ \t\r\n]+$/u, "")}${eol}`;
+  }
+  if (beforeBlank) {
+    return after.replace(/^(?:\r?\n)+/u, "");
+  }
+  return `${before.replace(/[ \t\r\n]+$/u, "")}${eol}${eol}${after.replace(/^(?:\r?\n)+/u, "")}`;
 }
 
 function detectPreferredLineEnding(
   existing: string,
-  found: ManagedBlockSearchResult,
+  foundBlocks: ManagedBlockSearchResult[],
 ): "\r\n" | "\n" {
   if (!existing) return "\n";
-  // Prefer line endings from user-owned prose outside the managed block so previously
+  // Prefer line endings from user-owned prose outside managed blocks so previously
   // mixed files (e.g., CRLF user text + LF managed block) self-heal cleanly.
-  if (found.status === "found") {
-    const outside =
-      existing.slice(0, found.startIndex) +
-      existing.slice(found.endIndex + found.markers.end.length);
+  const spans = foundBlocks
+    .filter(
+      (
+        entry,
+      ): entry is Extract<ManagedBlockSearchResult, { status: "found" }> =>
+        entry.status === "found",
+    )
+    .sort((left, right) => left.startIndex - right.startIndex);
+  if (spans.length > 0) {
+    let cursor = 0;
+    let outside = "";
+    for (const span of spans) {
+      if (span.startIndex > cursor) {
+        outside += existing.slice(cursor, span.startIndex);
+      }
+      cursor = Math.max(cursor, span.endIndex + span.markers.end.length);
+    }
+    if (cursor < existing.length) {
+      outside += existing.slice(cursor);
+    }
     const outsideCounts = countLineEndings(outside);
     if (outsideCounts.crlf + outsideCounts.lf > 0) {
       return outsideCounts.crlf >= outsideCounts.lf && outsideCounts.crlf > 0
@@ -129,6 +519,15 @@ function countLineEndings(text: string): { crlf: number; lf: number } {
     }
   }
   return { crlf, lf };
+}
+
+function blocksOverlap(
+  left: Extract<ManagedBlockSearchResult, { status: "found" }>,
+  right: Extract<ManagedBlockSearchResult, { status: "found" }>,
+): boolean {
+  const leftEnd = left.endIndex + left.markers.end.length;
+  const rightEnd = right.endIndex + right.markers.end.length;
+  return left.startIndex < rightEnd && right.startIndex < leftEnd;
 }
 
 function mergeManagedBlock(options: {

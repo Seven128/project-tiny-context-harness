@@ -2,7 +2,7 @@
 
 Canonical startup text and Context rules live under .agents/ty-context-managed. packages/ty-context/source-mappings.yaml derives the package assets and README. Repository authoring instructions are not shipped. A clean build removes stale dist before TypeScript compilation.
 
-New init installs startup instructions, config, global.md and context.toml only. Ordinary sync manages only the AGENTS block. User prose and files are preserved. Optional custom harness root configuration is explicit; init cannot switch existing installations between roots.
+New init installs startup instructions, config, global.md and context.toml only. Ordinary sync manages the AGENTS contract block (`<!-- ty-context:managed:begin/end -->`) and, in default `inline_index: "auto"` mode, a derived static Context Map block (`<!-- ty-context:index:begin/end -->`, omitted when 0 non-archive on-demand nodes exist, when `inline_index: false`, or when exceeding the 12 KB map / 20 KB `AGENTS.md` safety caps, falling back seamlessly to 3-layer lookup). User prose and files are preserved; malformed or overlapping markers fail closed. Optional custom harness root configuration is explicit; init cannot switch existing installations between roots.
 
 Bundled workflow skills (`assets/skills/` and `ty-context skill`) were decoupled and retired in 0.14.0 so cross-project methodology lives in a standalone global plugin (`project-workflow-skills`) rather than being vendored into consumer repositories. `ty-context skill` fails closed with migration guidance; `init`, `sync`, and `upgrade` never install, modify, or delete any existing project-owned skill directories. Preserve the minimal default footprint and pure repo-memory scope.
 

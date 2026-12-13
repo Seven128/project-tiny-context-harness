@@ -1,3 +1,5 @@
+export type InlineIndexMode = "auto" | "off";
+
 export interface HarnessConfig {
   core: {
     package: string;
@@ -5,6 +7,7 @@ export interface HarnessConfig {
   };
   managed_files: ManagedFile[];
   never_overwrite: string[];
+  inline_index?: InlineIndexMode;
 }
 
 export interface ManagedFile {

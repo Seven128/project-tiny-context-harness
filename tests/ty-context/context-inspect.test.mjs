@@ -59,7 +59,58 @@ Durable weather map rules.
     );
     assert.equal(result.stable_key_declarations.length, 1);
     assert.equal(result.stable_key_conflicts.length, 1);
+    assert.ok(result.est_tokens > 0);
+    assert.ok(
+      result.advisories.some(
+        (advisory) => advisory.code === "unowned_on_demand_node",
+      ),
+    );
     assert.equal("route" in result, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("context inspect reports oversized and catch-all owns advisories in JSON and text output", async () => {
+  const target = "project_context/areas/main/oversized.md";
+  const manifest = `${baseManifest()}\n[[context]]
+path = "${target}"
+role = "architecture"
+read_policy = "on-demand"
+owns = ["**"]
+`;
+  const root = await createContextProject({
+    manifest,
+    extraFiles: {
+      [target]: `# Oversized\n${"a".repeat(47_000)}\n`,
+    },
+  });
+  try {
+    const result = await inspectContext({
+      project_root: root,
+      context_path: target,
+    });
+    assert.ok(result.est_tokens > 11_000);
+    assert.ok(
+      result.advisories.some(
+        (advisory) =>
+          advisory.code === "oversized_on_demand_file" &&
+          advisory.exceeds_single_read_window === true,
+      ),
+    );
+    assert.ok(
+      result.advisories.some((advisory) => advisory.code === "catch_all_owns"),
+    );
+
+    const textRun = spawnSync(
+      process.execPath,
+      [cli, "context", "inspect", target],
+      { cwd: root, encoding: "utf8", windowsHide: true },
+    );
+    assert.equal(textRun.status, 0, textRun.stderr);
+    assert.match(textRun.stdout, /est\. tokens\)/);
+    assert.match(textRun.stdout, /advisory: oversized_on_demand_file:/);
+    assert.match(textRun.stdout, /advisory: catch_all_owns:/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

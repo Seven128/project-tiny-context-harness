@@ -366,3 +366,124 @@ test("context for --git-diff, --staged, and --base resolve owning Context determ
   );
   assert.equal(badRef.status, 2);
 });
+
+test("context for surfaces oversized match reading advisories and broad-fallback/unowned target blind spots", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "tiny-context-for-advisory-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "project_context", "miniapp"), { recursive: true });
+  await writeFile(path.join(root, "project_context", "global.md"), "# Global\n");
+  await writeFile(
+    path.join(root, "project_context", "miniapp", "root.md"),
+    `# Miniapp Root\n${"r".repeat(12_000)}\n`,
+  );
+  await writeFile(
+    path.join(root, "project_context", "miniapp", "sky.md"),
+    `# Sky Module\n${"k".repeat(48_000)}\n`,
+  );
+  await writeFile(
+    path.join(root, "project_context", "context.toml"),
+    `[[areas]]
+id = "main"
+root = "."
+context = "project_context/miniapp/root.md"
+kind = "app"
+default = false
+
+[[context]]
+path = "project_context/miniapp/sky.md"
+role = "subdomain"
+read_policy = "on-demand"
+summary = "Sky rendering and memory boundaries"
+owns = ["apps/miniapp/src/sky/**"]
+`,
+  );
+
+  // Add a broad parent wildcard owner so we can test broad-fallback vs direct root file.
+  await writeFile(
+    path.join(root, "project_context", "miniapp", "shell.md"),
+    `# Miniapp Shell\n${"h".repeat(10_000)}\n`,
+  );
+  await writeFile(
+    path.join(root, "project_context", "context.toml"),
+    `[[areas]]
+id = "main"
+root = "."
+context = "project_context/miniapp/root.md"
+kind = "app"
+default = false
+
+[[context]]
+path = "project_context/miniapp/shell.md"
+role = "subdomain"
+read_policy = "on-demand"
+summary = "Miniapp package shell"
+owns = ["apps/miniapp/**"]
+
+[[context]]
+path = "project_context/miniapp/sky.md"
+role = "subdomain"
+read_policy = "on-demand"
+summary = "Sky rendering and memory boundaries"
+owns = ["apps/miniapp/src/sky/**"]
+`,
+  );
+
+  // 1. Oversized match (>= 45KB) + aggregate match set (> 32KB)
+  const skyText = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "apps/miniapp/src/sky/render.ts"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(skyText.status, 0, skyText.stderr);
+  assert.match(skyText.stdout, /\[large; >45KB read window\]/);
+  assert.match(skyText.stdout, /advisory:.*exceeding a typical single-read window/);
+  assert.match(skyText.stdout, /advisory:.*Matched Context totals/);
+  assert.doesNotMatch(skyText.stdout, /fell back only to broad ownership/);
+
+  // 2. Nested uncovered sibling directory falls back only to broad owns:apps/miniapp/**
+  const broadJson = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "apps/miniapp/src/content/events.ts", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(broadJson.status, 0, broadJson.stderr);
+  const broadPayload = JSON.parse(broadJson.stdout);
+  assert.ok(broadPayload.total_bytes > 0);
+  assert.ok(broadPayload.total_est_tokens > 0);
+  assert.ok(
+    broadPayload.advisories.some(
+      (advisory) =>
+        advisory.code === "broad_fallback_target" &&
+        advisory.targets?.includes("apps/miniapp/src/content/events.ts"),
+    ),
+  );
+
+  // 3. Direct file directly inside apps/miniapp/ does NOT trigger broad_fallback_target
+  const rootFileJson = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "apps/miniapp/app.json", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(rootFileJson.status, 0, rootFileJson.stderr);
+  assert.equal(
+    JSON.parse(rootFileJson.stdout).advisories.some(
+      (advisory) => advisory.code === "broad_fallback_target",
+    ),
+    false,
+  );
+
+  // 4. Path matching only root area "." triggers unowned_target
+  const unownedJson = spawnSync(
+    process.execPath,
+    [cli, "context", "for", "scripts/orphan.ts", "--json"],
+    { cwd: root, encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(unownedJson.status, 0, unownedJson.stderr);
+  assert.ok(
+    JSON.parse(unownedJson.stdout).advisories.some(
+      (advisory) =>
+        advisory.code === "unowned_target" &&
+        advisory.targets?.includes("scripts/orphan.ts"),
+    ),
+  );
+});

@@ -1,4 +1,5 @@
 import type { CatalogDiagnostic } from "../context-catalog/catalog-types.js";
+import type { ContextHealthAdvisory } from "../context-catalog/catalog-health.js";
 import type { ContextRole } from "../context-catalog/catalog-portable-contract.js";
 import type { DefaultContextSelectionReason } from "../context-catalog/catalog-default-footprint.js";
 import type {
@@ -19,6 +20,7 @@ export interface ContextInspectResult {
   triggers: string[];
   default_children: string[];
   bytes: number;
+  est_tokens: number;
   default_footprint: {
     selected: boolean;
     reasons: DefaultContextSelectionReason[];
@@ -27,6 +29,7 @@ export interface ContextInspectResult {
   references: ContextMarkdownReference[];
   stable_key_declarations: ContextStableKeyDeclaration[];
   stable_key_conflicts: ContextStableKeyConflict[];
+  advisories: ContextHealthAdvisory[];
   diagnostics: CatalogDiagnostic[];
 }
 

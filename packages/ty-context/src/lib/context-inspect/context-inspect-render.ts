@@ -4,7 +4,7 @@ export function renderContextInspectText(result: ContextInspectResult): string {
   const lines = [
     `Context: ${result.path}`,
     `registration=${result.registration} source=${result.source ?? "none"} role=${result.role ?? "unknown"}`,
-    `read_policy=${result.read_policy ?? "none"} bytes=${result.bytes}`,
+    `read_policy=${result.read_policy ?? "none"} bytes=${result.bytes} (~${result.est_tokens} est. tokens)`,
     `default=${result.default_footprint.selected}${result.default_footprint.reasons.length > 0 ? ` reasons=${result.default_footprint.reasons.join(",")}` : ""}`,
     `summary=${result.summary ?? "none"}`,
     `owns=${result.owns.length > 0 ? result.owns.join(", ") : "none"}`,
@@ -26,6 +26,8 @@ export function renderContextInspectText(result: ContextInspectResult): string {
     `stable_key_declarations=${result.stable_key_declarations.length} conflicts=${result.stable_key_conflicts.length}`,
   );
 
+  for (const advisory of result.advisories)
+    lines.push(`advisory: ${advisory.code}: ${advisory.message}`);
   for (const diagnostic of result.diagnostics)
     lines.push(
       `${diagnostic.severity}: ${diagnostic.code}: ${diagnostic.message}`,

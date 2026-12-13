@@ -49,16 +49,17 @@ Yes. `ty-context context list --default` is optional. Without the CLI, read `pro
 
 ## Doesn't layered discovery add extra tool calls and cost more tokens?
 
-In a small repository, yes—over-layering can cost more than it saves. If your repo only has 3–5 docs totaling a few thousand tokens, keep them in the default set (`global.md` / `default_files`) and load them in one turn rather than splitting into `on-demand` layers.
+In a small repository, yes—over-layering can cost more than it saves. If your repo only has 3–5 docs totaling a few thousand tokens (`< 16 KB`), keep them in the default set (`global.md` / `default_files`) and load them in one turn; `sync` emits no inline Context Map when there are no on-demand entries.
 
-Layering pays off once a repo grows to dozens of module-specific docs (say 20k–40k tokens total) across multi-turn sessions (10–20 turns): paying one lightweight lookup up front (often run in parallel with reading defaults) prevents carrying tens of thousands of unrelated tokens through every subsequent turn and reduces attention dilution or rework from applying the wrong module's rules.
+For medium repositories (~10–50 module docs), Tiny Context eliminates the extra lookup hop by default (`inline_index: "auto"`): `ty-context sync` embeds a compact static Context Map (paths, `owns`, and 1-line summaries from `context.toml`, with no volatile byte counts) right inside `AGENTS.md` as long as the map fits within `12 KB` and total `AGENTS.md` stays within `20 KB`. That trades a small cached startup cost (~500–1,500 tokens on non-coding chats) to save a full serial lookup round-trip on active coding sessions and sharply cut pull-based recall misses, while keeping 95%+ of module body text strictly on-demand. If a repo grows past the 20 KB safety cap (or sets `inline_index: false`), `sync` automatically falls back to 3-layer `context.toml` / `context for <path>` lookup without breaking existing files.
 
-## When should I use deterministic L1 routing vs. RAG?
+## When should I use `grep`, Tiny Context, or RAG?
 
-They target different scales and complement each other:
+They solve different problems and complement each other:
 
-- **Use Tiny Context L1 (`owns` + `summary`)** for a repository's core durable invariants (typically a few to a few dozen docs). Because routing binds directly to code paths, it never misses a hard constraint just because the user's prompt uses different wording, and it stays synchronized with Git branches with zero embedding infrastructure.
-- **Use RAG (plus LSP / code search)** for massive enterprise wikis, cross-repo incident archives, external API docs, or fuzzy open-ended questions across hundreds or thousands of documents where manual `owns` maps and flat L1 indexes cannot scale. RAG trades deterministic recall for fast, bounded coarse retrieval over huge corpora (typically mitigated with hybrid BM25 + vector search, metadata filters, and reranking).
+- **Use `grep` / code search / LSP** for symbols, exact values, call sites, and implementation details already in code. At small-to-medium scale, `grep` beats RAG (zero index lag, exact matches, whole-file context)—never duplicate code-recoverable facts into Markdown.
+- **Use Tiny Context (`owns` + synced 2-layer Context Map)** for a repository's durable non-code invariants (typically a few to a few dozen docs): goals, non-goals, rejected alternatives, and *unknown-unknown* traps where an agent modifying `src/sky/render.ts` would never think to `grep` for `"OOM"`. Because routing binds to code paths (`owns`) rather than keywords, it catches constraints regardless of prompt wording and stays synchronized with Git branches with zero embedding infrastructure.
+- **Use RAG** for massive unbounded corpora—hundreds or thousands of enterprise wikis, cross-repo incident archives, or external API docs—where flat ownership maps stop scaling. Keep Tiny Context strictly for the small set of must-not-miss repository invariants.
 
 ## Does it guarantee faster delivery?
 

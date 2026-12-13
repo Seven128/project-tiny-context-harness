@@ -1,8 +1,24 @@
 import path from "node:path";
 import { readFile } from "node:fs/promises";
+import { readConfig } from "./config.js";
 import { rawSchemaVersion, unsupportedSchemaMessage } from "./schema-guard.js";
 import { inspectDefaultContextFootprint } from "./context-default-footprint.js";
-import { estimateTokens } from "./context-catalog/catalog-index.js";
+import { loadContextCatalog } from "./context-catalog/catalog-load.js";
+import {
+  buildContextIndex,
+  estimateTokens,
+  resolveContextForTargets,
+} from "./context-catalog/catalog-index.js";
+import {
+  SINGLE_READ_WINDOW_WARNING_BYTES,
+  summarizeOnDemandCatalogHealth,
+  type DoctorOnDemandSummary,
+} from "./context-catalog/catalog-health.js";
+import type { ContextCatalog } from "./context-catalog/catalog-types.js";
+import {
+  inspectAgentsInlineIndex,
+  type AgentsInlineIndexInspection,
+} from "./sync-engine.js";
 import { runValidator } from "./validators.js";
 import { pathExists } from "./fs.js";
 import {
@@ -10,18 +26,35 @@ import {
   type ContextDoctorOptions,
 } from "./context-doctor/context-doctor-types.js";
 import { MANAGED_BLOCK_START, MANAGED_BLOCK_END } from "./managed-file.js";
+
+export type { DoctorOnDemandSummary } from "./context-catalog/catalog-health.js";
+export type { AgentsInlineIndexInspection as DoctorInlineIndexStatus } from "./sync-engine.js";
+
+export interface DoctorDefaultFootprintSummary {
+  file_count: number;
+  total_bytes: number;
+  total_est_tokens: number;
+}
+
 export interface DoctorReport {
   info: string[];
   warnings: string[];
   errors: string[];
+  default_footprint?: DoctorDefaultFootprintSummary;
+  on_demand_summary?: DoctorOnDemandSummary;
+  inline_index?: AgentsInlineIndexInspection;
 }
+
 export async function runDoctor(
   repository: string,
   options: ContextDoctorOptions = {},
 ): Promise<DoctorReport> {
   const report: DoctorReport = { info: [], warnings: [], errors: [] };
+  let schemaVersion: string | undefined;
+  let loadedCatalog: ContextCatalog | undefined;
   try {
     const version = await rawSchemaVersion(repository);
+    schemaVersion = version;
     if (!version)
       report.errors.push("Harness configuration is missing; use init.");
     else {
@@ -44,8 +77,20 @@ export async function runDoctor(
     const totalSoftBudget =
       options.context_total_soft_budget_bytes ??
       CONTEXT_DOCTOR_DEFAULTS.context_total_soft_budget_bytes;
+    const onDemandFileSoftBudget =
+      options.on_demand_file_soft_budget_bytes ??
+      CONTEXT_DOCTOR_DEFAULTS.on_demand_file_soft_budget_bytes;
+    const contextMatchSoftBudget =
+      options.context_match_soft_budget_bytes ??
+      CONTEXT_DOCTOR_DEFAULTS.context_match_soft_budget_bytes;
+    const defaultEstTokens = estimateTokens(footprint.total_bytes);
+    report.default_footprint = {
+      file_count: footprint.files.length,
+      total_bytes: footprint.total_bytes,
+      total_est_tokens: defaultEstTokens,
+    };
     report.info.push(
-      `Default body files: ${footprint.files.length}; bytes: ${footprint.total_bytes} (~${estimateTokens(footprint.total_bytes)} est. tokens)`,
+      `Default body files: ${footprint.files.length}; bytes: ${footprint.total_bytes} (~${defaultEstTokens} est. tokens)`,
     );
     for (const file of footprint.files)
       if (file.bytes > fileSoftBudget)
@@ -54,10 +99,74 @@ export async function runDoctor(
         );
     if (footprint.total_bytes > totalSoftBudget)
       report.warnings.push(
-        `Review total default Context size when useful: ${footprint.total_bytes} bytes (~${estimateTokens(footprint.total_bytes)} est. tokens > ${totalSoftBudget} byte soft budget)`,
+        `Review total default Context size when useful: ${footprint.total_bytes} bytes (~${defaultEstTokens} est. tokens > ${totalSoftBudget} byte soft budget)`,
       );
     for (const group of footprint.duplicate_groups)
       report.warnings.push("Identical default files: " + group.join(", "));
+
+    const catalog = await loadContextCatalog(repository);
+    loadedCatalog = catalog;
+    if (catalog.manifest) {
+      const index = buildContextIndex(catalog);
+      const onDemand = summarizeOnDemandCatalogHealth(
+        index.entries,
+        (probeTarget) =>
+          resolveContextForTargets(catalog, {
+            targets: [probeTarget],
+            on_demand_file_soft_budget_bytes: onDemandFileSoftBudget,
+            context_match_soft_budget_bytes: contextMatchSoftBudget,
+          }).matches.map((match) => ({
+            path: match.entry.path,
+            bytes: match.entry.bytes,
+          })),
+        {
+          on_demand_file_soft_budget_bytes: onDemandFileSoftBudget,
+          context_match_soft_budget_bytes: contextMatchSoftBudget,
+        },
+      );
+      report.on_demand_summary = onDemand;
+      const largestNote = onDemand.largest_file
+        ? `; largest: ${onDemand.largest_file.path} (${onDemand.largest_file.bytes} bytes, ~${onDemand.largest_file.est_tokens} est. tokens)`
+        : "";
+      const operationalNote =
+        onDemand.unowned_operational_count > 0
+          ? `; verification/deployment nodes without owns: ${onDemand.unowned_operational_count}`
+          : "";
+      report.info.push(
+        `On-demand files: ${onDemand.file_count}; bytes: ${onDemand.total_bytes} (~${onDemand.total_est_tokens} est. tokens)${largestNote}${operationalNote}`,
+      );
+      for (const file of onDemand.oversized_files) {
+        const label = file.unregistered
+          ? "unregistered Context"
+          : "on-demand Context";
+        if (file.exceeds_single_read_window) {
+          report.warnings.push(
+            `Review oversized ${label} (exceeds typical single-read window of ${SINGLE_READ_WINDOW_WARNING_BYTES} bytes; prune history in place or split by owns): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
+          );
+        } else {
+          report.warnings.push(
+            `Review oversized ${label} when useful (prune history in place or split by owns): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
+          );
+        }
+      }
+      for (const set of onDemand.oversized_match_sets) {
+        const extra =
+          set.pattern_count > 1 ? ` (+${set.pattern_count - 1} patterns)` : "";
+        report.warnings.push(
+          `Review combined Context size matched by ${set.representative_pattern}${extra}: ${set.total_bytes} bytes (~${set.total_est_tokens} est. tokens across ${set.matched_paths.length} files > ${contextMatchSoftBudget} byte soft budget): ${set.matched_paths.join(", ")}`,
+        );
+      }
+      for (const node of onDemand.unowned_constraint_nodes) {
+        report.warnings.push(
+          `Review on-demand ${node.role} Context with no owns patterns (routine path-based context for lookups will skip it; bind owns or fold into the owning module Context): ${node.path}`,
+        );
+      }
+      for (const entry of onDemand.catch_all_owns) {
+        report.warnings.push(
+          `Review catch-all owns pattern on on-demand Context (${entry.patterns.join(", ")}); narrow owns to owned code paths or promote to default Context if always needed: ${entry.path}`,
+        );
+      }
+    }
   } catch (error) {
     report.errors.push(String(error));
   }
@@ -74,6 +183,35 @@ export async function runDoctor(
       report.warnings.push(
         "AGENTS.md exceeds 24,000 bytes; hosts with per-file rule caps such as Antigravity may truncate it.",
       );
+    if (schemaVersion === "5" && loadedCatalog?.manifest) {
+      try {
+        const config = await readConfig(repository);
+        if (config.managed_files.some((file) => file.path === "AGENTS.md")) {
+          const inline = inspectAgentsInlineIndex({
+            agentsContent: agents,
+            catalog: loadedCatalog,
+            mode: config.inline_index ?? "auto",
+          });
+          report.inline_index = inline;
+          report.warnings.push(...inline.warnings);
+          if (inline.state === "active") {
+            report.info.push(
+              `Inline Context map in AGENTS.md: active (${inline.block_bytes} bytes, ~${estimateTokens(inline.block_bytes)} est. tokens; total AGENTS.md ${inline.agents_bytes} / 24,000 byte host cap)`,
+            );
+          } else if (inline.state === "auto_disabled_cap") {
+            report.info.push(
+              `Inline Context map in AGENTS.md: auto-disabled (3-layer fallback; ${inline.detail})`,
+            );
+          } else if (inline.state === "disabled") {
+            report.info.push(
+              "Inline Context map in AGENTS.md: disabled (3-layer mode via config)",
+            );
+          }
+        }
+      } catch (configError) {
+        report.errors.push(String(configError));
+      }
+    }
   } catch {
     report.warnings.push("AGENTS.md is unreadable or missing.");
   }

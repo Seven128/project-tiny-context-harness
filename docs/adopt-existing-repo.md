@@ -42,18 +42,30 @@ Keep durable project facts in one place (`AGENTS.md` + `project_context/**`):
 - Cursor rules: keep editor-specific behavior there, not a second copy of architecture or non-goals.
 - Antigravity / OpenCode / Gemini / Codex folders: use them for host config and project Skills, not separate project memory.
 
-Put in `project_context/**`:
+Put in `project_context/**` (edited and pruned in place; leave history to Git):
 - project goal and explicit non-goals
 - ownership, dependency and lifecycle boundaries
-- confirmed user decisions with rationale and reassessment conditions
+- confirmed user decisions and irreducible performance, memory, lifecycle, or payload/budget constraints anchored via `owns` (module, runtime-host, or shared-contract owner), each with scope, prevented cost, and reassessment or deletion conditions
 - repeatable validation and operational entrypoints
 
 Keep outside `project_context/**`:
-- full user docs, API references, release logs and issue backlogs
+- code restatements, symbol inventories, and mechanical invariants enforceable via shared constants, types, lint, or build/test assertions (enforce those in code and delete the prose)
+- full user docs, API references, release logs, dated append-only change logs, and issue backlogs
+- pathless global optimization grab-bags detached from `owns`-routed owners
 - task progress, one-off test outputs and debugging transcripts
 - visual design files, prototypes and generated exports (keep them outside Context and link from their owning Context when adopted)
 
-## 4. Validate and Sanity-Check Recovery
+## 4. Context Pruning Audit (3-Step Slimming)
+
+When adopting or slimming an existing repository whose docs have grown large, run `npx --no-install ty-context doctor --json` to locate oversized nodes and `owns`-less constraint docs, then classify statements in three passes:
+
+1. **Restates code, types, or dated history → delete**: rely on `grep`/code-search for current implementation and Git for history.
+2. **Enforceable mechanically → move to code and delete prose**: turn cross-file cap sync (e.g., matching list limits and cache LRU limits), dependency rules, or payload budgets into shared constants, types, lint rules, or lightweight assertions.
+3. **Irreducible judgment, non-goal, or unknown-unknown pitfall → keep concisely in place**: place it in the `owns`-anchored module, runtime-host, or shared-contract owner with **scope → prevented cost → reassessment/deletion condition**.
+
+After editing `project_context/context.toml`, run `npx --no-install ty-context sync` to refresh the derived 2-layer Context Map inside `AGENTS.md` (enabled by default in `inline_index: "auto"` mode within the 12 KB map / 20 KB `AGENTS.md` safety caps; set `inline_index: false` in `<harness-root>/config.yaml` to stay in 3-layer mode).
+
+## 5. Validate and Sanity-Check Recovery
 
 Run structural checks:
 

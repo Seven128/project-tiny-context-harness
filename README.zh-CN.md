@@ -157,10 +157,10 @@ Tiny Context 按变化频率把上下文拆成 4 层，让新会话只加载本�
 
 | 层级 | 对应文件 | 何时加载 | 放什么 |
 | --- | --- | --- | --- |
-| **L0** | `AGENTS.md`（托管块） | 每次自动读（~500 tokens） | 极简读写约定与证据/授权边界 |
-| **L1** | `project_context/context.toml` | 定位归属文档时 | 轻量路由表，用目录前缀（`owns`）映射模块文档 |
-| **L2** | `project_context/**/*.md` | 仅加载默认集 + 命中文档 | 拍板后的目标、非目标、选型理由、边界与测试入口 |
-| **L3** | 代码、测试、设计原型 | 动手干活时按需读 | 精确实现值、接口规范与设计稿原件 |
+| **L0 + L1（默认 2 层）** | `AGENTS.md`（托管契约 + 自动同步的 Context Map） | 每次自动读（~640t 契约 + 精简静态 `owns` 目录，目录 `<= 12 KB` 且总计 `<= 20 KB`） | 极简读写契约 + 由 `context.toml` 派生的 1 跳直达目录（超安全护栏自动无缝退回 3 层） |
+| **L1（目录真源）** | `project_context/context.toml` | 供 `sync` / `doctor` / `context for` 读取 | 唯一结构化路由表，用目录前缀（`owns`）与 1 行摘要映射模块文档 |
+| **L2** | `project_context/**/*.md` | 仅加载默认集 + 命中模块文档 | 代码表达不了的目标、非目标、选型取舍与可删条件、边界与测试入口 |
+| **L3** | 代码、类型、检查、设计原型 | 动手干活时通过 `grep`/读取按需查看 | 精确实现值、可代码化的机械约束（共享常量/类型/断言）与设计稿原件 |
 
 ### 如何把代码目录和文档绑定（`project_context/context.toml`）
 
@@ -191,13 +191,13 @@ Matched Context owners (2):
   project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
 ```
 
-> **按体量决定要不要拆层**：小项目（3–5 篇文档、远低于 16 KB 默认预算）直接放默认集一轮读完最省事，没必要硬拆徒增工具调用；等模块文档增长后再拆成 `on-demand` + `owns`，而海量企业 Wiki 与开放式检索则交给 RAG / 代码检索互补（详见 [FAQ](docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)）。
+> **按体量自适应加载**：小项目（3–5 篇、`< 16 KB`）直接放默认集一轮读完（不生成内联目录）。中型项目（~10–50 篇模块文档）默认走 **2 层直达（`inline_index: "auto"`）**：`ty-context sync` 把 `context.toml` 的静态目录（路径、`owns`、1 行摘要，不含动态字节数）自动内联进 `AGENTS.md`，用少量可缓存的常驻目录开销换取开发对话少跑 1 轮查路由并显著降低漏读率；超过 `12 KB` 目录或 `20 KB` `AGENTS.md` 安全护栏（或配置 `inline_index: false`）时自动无缝退回 **3 层查询**。代码内能搜到的交给 `grep`，海量企业 Wiki 交给 RAG 互补（详见 [FAQ](docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)）。
 
 ### 核心特点
 
-1. **体积约束**：用明确的大小上限防止越写越胖——常驻启动文件 `AGENTS.md` 压在 ~500 tokens（超过 **24 KB** 会告警），`doctor` 还会盯住默认加载文档的软预算（单文件 **6 KB**、默认总计 **16 KB**）以及 `AGENTS.override.md` / `GEMINI.md` 配置遮蔽。
-2. **内容范围明确，查找精准**：只存当前项目研发各阶段沉淀下来的、代码实现之外的定案事实（不混入个人跨项目笔记，也不记日常任务进度）。正因为范围收得干净、文档不多，可以低成本把全部模块完整列进 `context.toml` 并绑定代码目录（`owns`），改代码前查文档、提交前用 `--git-diff` 反查更新都能直接命中，不用靠模糊检索碰运气。
-3. **渐进式读取**：按 L0 → L1 → L2 → L3 逐层展开，新会话只背极薄的启动契约，干活时只打开当前模块相关的 1–2 份文档，无关模块零加载。
+1. **体积与路由健康度约束**：防止启动文档与按需文档静默膨胀或失联——`AGENTS.md` 托管契约压在 ~640 tokens，内联目录受 **20 KB 安全护栏**保护（离 **24 KB** 宿主截断留足余量）；`doctor`（支持 `--json` / `--strict`）同时盯住默认文档软预算（单文件 **6 KB**、默认总计 **16 KB**）、按需文档软预算（单文件 **24 KB**、超过 **45 KB** 提示单次读取截断风险、同路径多节点聚合命中 **32 KB**）、无 `owns` 悬空约束节点、全仓通配 `owns`、内联目录同步漂移以及 `AGENTS.override.md` / `GEMINI.md` 配置遮蔽；`context for` 也会在查询期标注超大命中与宽泛通配/无匹配回退路径。
+2. **能代码化就别写进文档，Context 与代码解耦**：共享常量、类型约束、构建/载荷断言优先用代码机制锁住，函数与实现细节交给 `grep`；Context 只存代码表达不了的意图、非目标、未知坑点与可删条件，原地更新不写日期流水账，也不往代码注释里双写。
+3. **自适应 2 层 → 3 层渐进式读取**：95% 以上的模块正文始终按需读取（改 A 模块不加载 B~Z 模块），中型项目享 1 跳直达，超大型项目自动降级 3 层，零迁移成本。
 4. **轻量**：默认只有 4 个纯文本 Git 文件，不需要向量库、后台进程或 LLM 调用，CLI 本身也可选；不绑定特定编辑器或 AI 工具，跨 Claude Code、Codex、Cursor、Antigravity 直接复用。
 
 > 说明：`validate-context` 和 `doctor` 只检查结构可恢复与大小预算，不验证文档内容对错，也不替代测试、CI 和人工评审（详见[评测边界](docs/benchmarking.md)）。
@@ -238,7 +238,7 @@ Matched Context owners (2):
 
 <br />
 
-当前源码版本 **0.14.1**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
+当前源码版本 **0.15.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
 
 ### 安全文件维护与同步
 
@@ -249,11 +249,12 @@ npx --no-install ty-context context register --path project_context/payments.md 
 npx --no-install ty-context context move --from project_context/payments.md --to project_context/billing.md [--apply]
 npx --no-install ty-context context transaction status|complete|rollback
 
-# 仅刷新 AGENTS.md 托管块，完整保留你的正文
+# 刷新 AGENTS.md 托管契约与自动护栏内联目录，完整保留你的手写正文
+# （在 .agent/config.yaml 设 `inline_index: false` 可切回纯 3 层模式）
 npx --no-install ty-context sync
 
-# 严格预算模式 / 自定义软预算阈值
-npx --no-install ty-context doctor [--strict] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>]
+# 严格预算模式、JSON 输出或自定义软预算阈值
+npx --no-install ty-context doctor [--strict] [--json] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>] [--on-demand-file-soft-budget <bytes>] [--context-match-soft-budget <bytes>]
 ```
 
 - **可恢复事务落盘**：`register` / `move` 默认 dry-run；`--apply` 经路径安全检查、CAS 字节校验、无损 manifest 补丁与可恢复事务日志（`context-mutation-journal-v3`，恢复兼容 `context-mutation-journal-v2`，无法识别的 `pre-v2` 记录需用匹配版本人工恢复，无 `--force` 绕过）落盘。

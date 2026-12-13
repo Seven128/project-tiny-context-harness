@@ -1,6 +1,6 @@
 import path from "node:path";
 import { CANONICAL_CORE_PACKAGE, CURRENT_SCHEMA_VERSION } from "./constants.js";
-import type { HarnessConfig } from "./types.js";
+import type { HarnessConfig, InlineIndexMode } from "./types.js";
 import { harnessConfigPath, harnessRoot } from "./harness-root.js";
 import { pathExists, readText, writeTextIfChanged } from "./fs.js";
 import { parseYaml, stringifyYaml } from "./yaml.js";
@@ -65,6 +65,9 @@ export function normalizeConfig(
       "retired_config_fields: schema 5 does not support profiles or modularity; preserve the file and reconcile changes from old CLI use",
     );
   const fallback = defaultConfig(root);
+  const inlineIndex = normalizeInlineIndexMode(
+    (value as Record<string, unknown>).inline_index,
+  );
   return {
     core: {
       package: value.core?.package ?? fallback.core.package,
@@ -73,5 +76,14 @@ export function normalizeConfig(
     },
     managed_files: value.managed_files ?? fallback.managed_files,
     never_overwrite: value.never_overwrite ?? fallback.never_overwrite,
+    inline_index: inlineIndex,
   };
+}
+
+function normalizeInlineIndexMode(raw: unknown): InlineIndexMode {
+  if (raw === undefined || raw === true || raw === "auto") return "auto";
+  if (raw === false || raw === "off") return "off";
+  throw new Error(
+    `invalid harness config inline_index: expected "auto", "off", true, or false`,
+  );
 }
