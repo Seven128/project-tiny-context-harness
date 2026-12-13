@@ -17,10 +17,11 @@
 
 <p>
   <a href="#what-is-tiny-context">What Is It?</a> ·
+  <a href="#what-pain-does-it-solve">Pain Points</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#everyday-commands">Commands</a> ·
   <a href="#examples">Examples</a> ·
-  <a href="#how-it-works-under-the-hood">How It Works</a> ·
+  <a href="#core-design-and-how-it-works">Core Design</a> ·
   <a href="#how-it-compares">Comparison</a> ·
   <a href="https://github.com/Seven128/project-tiny-context-harness/blob/main/README.zh-CN.md">Chinese (Simplified)</a>
 </p>
@@ -31,9 +32,9 @@
 
 ## What Is Tiny Context?
 
-**Tiny Context** is a tiny plain-text file layout (plus an optional CLI) that keeps your project's non-code knowledge—goals, "do not touch" boundaries, key decisions, and test commands—inside Git so every new **Claude Code, Codex, Cursor, Antigravity, Gemini CLI, or OpenCode** session stays on track without bloating `AGENTS.md`.
+**Tiny Context** is a lightweight, repo-bound plain-text memory layout (plus an optional CLI) that turns **Claude Code, Codex, Cursor, Antigravity, Gemini CLI, or OpenCode** into a project assistant that **efficiently auto-senses when to read and when to write** durable non-code project context—goals, non-goals, rejected approaches, hidden traps, and test entrypoints—inside Git without bloating `AGENTS.md`.
 
-Instead of stuffing everything into one giant rules file or running a vector database, your repo simply looks like this:
+Instead of stuffing everything into one giant rules file, bolting on an external note vault, or running a vector database, your repo simply looks like this:
 
 ```text
 your-repo/
@@ -46,7 +47,20 @@ your-repo/
 
 - **Plain Markdown + TOML in Git**: works offline, zero database, zero background daemon, zero LLM API calls.
 - **Tool-neutral**: one shared memory folder across coding agents, teams, and CI (and you can edit the Markdown in any IDE—or even Obsidian).
-- **Optional CLI (`ty-context`)**: finds which docs cover a file or `git diff`, checks broken paths, and warns when your startup docs get too large.
+- **Optional CLI (`ty-context`)**: syncs the bounded Context Map, routes files or `git diff` to owning docs, checks broken paths/links, and flags budget bloat.
+
+---
+
+## What Pain Does It Solve?
+
+Daily AI-assisted development keeps hitting the same four memory failures:
+
+- **Fresh-session amnesia & unknown-unknown traps**: settled decisions and pitfalls that code alone cannot reveal—why a query intentionally skips caching, why a container child must stay unwrapped, why a retry interval cannot shrink—vanish in every new session. An agent editing `src/payments/refund.ts` will never guess the right keyword to search for a trap it has never heard of.
+- **The flat-vs-hidden dilemma**: pasting every rule into one `AGENTS.md` burns always-on tokens on unrelated chats and eventually hits host truncation limits (e.g., 24 KB); splitting notes into `docs/` or an external Obsidian/Notion vault leaves the agent blind to which doc applies unless you manually `@`-mention it every time.
+- **Doc rot—or AI-generated doc bloat**: human-maintained docs quickly drift after code changes, while unconstrained agent writes pile up dated logs, copy code flows, compress rules into unreadable shorthand, or scatter cross-module boundaries inside random code comments.
+- **Cross-tool fragmentation**: switching across Claude Code, Codex, Cursor, Antigravity, or Gemini CLI splits rules across vendor files or personal vaults that cannot branch or review alongside code in Git.
+
+**The goal**: make your coding agent a lightweight, repo-bound project assistant that automatically knows **which context to read** before changing code and **where to update** durable facts afterward—while keeping project memory lean, clear, and bounded.
 
 ---
 
@@ -143,9 +157,19 @@ Want to see what a real setup looks like without installing anything?
 
 ---
 
-## How It Works (Under the Hood)
+## Core Design and How It Works
 
-Tiny Context splits project memory into 4 layers by change frequency so fresh sessions read only what a task touches:
+### 1. Why a Repo-Bound Harness Instead of Obsidian / Personal PKM?
+
+Personal knowledge tools like **Obsidian** are built as **personal, cross-project, divergent vaults**: backlinks and freeform graphs excel at accumulating unbounded notes, and retrieval is predominantly pull-based (you search or follow links once you already know what to look for).
+
+Project context is the opposite: it is **bound to one Git repository** (branching and reviewing with code) and covers everything across the R&D lifecycle that code alone cannot express, yet an agent must know before acting. Rather than bolting an external tool onto every repo and trying to constrain it into path-routed, size-bounded agent memory, Tiny Context keeps a minimal plain-text harness natively inside Git. *(You can still open `project_context/` in Obsidian anytime if you prefer editing Markdown there.)*
+
+### 2. Read Side: Solving the "Layering vs. Awareness" Trade-Off
+
+Progressive loading makes a fundamental trade-off: **deeper layering saves tokens when a session doesn't need context, but adds lookup round-trips when it does—and thins outer-layer cues so the agent forgets *when* to read or update context.** Putting more into the always-on outer layer restores awareness, at the cost of carrying more tokens every turn.
+
+Tiny Context balances this across 4 layers by change rate:
 
 <div align="center">
 <picture>
@@ -157,12 +181,20 @@ Tiny Context splits project memory into 4 layers by change frequency so fresh se
 
 | Layer | File | When it's loaded | What goes here |
 | --- | --- | --- | --- |
-| **L0 + L1 (2-layer default)** | `AGENTS.md` (managed block + auto-synced Context Map) | Always (~820t contract + folded static `owns` map within `12 KB` map / `20 KB` `AGENTS.md` caps) | Short read/write contract + 1-hop static directory derived from `context.toml` (auto-steps down `full → core → compact → outline` before pure 3-layer fallback) |
-| **L1 (source of truth)** | `project_context/context.toml` | Source for `sync`, `doctor`, and `context for` | Canonical map binding code folder globs (`owns`), optional `routing = "topic-only"` cross-cutting docs, and 1-line summaries to owning docs |
-| **L2** | `project_context/**/*.md` | Only default + matched module docs | Irreducible non-code intent, non-goals, decision rationale with deletion conditions, boundaries, test entrypoints |
-| **L3** | Code, types, checks, design specs | On demand via `grep`/read while coding | Exact implementation values, mechanical invariants (shared constants/types/assertions), adopted design prototypes |
+| **L0 + L1 (2-layer default)** | `AGENTS.md` (managed contract + auto-synced Context Map) | Always (~820t contract + bounded static map within `12 KB` map / `20 KB` total) | Short read/write contract + 1-hop static directory derived from `context.toml` |
+| **L1 (source of truth)** | `project_context/context.toml` | Source for `sync`, `doctor`, and `context for` | Canonical map binding code folder globs (`owns`), optional `routing = "topic-only"` cross-cutting docs, and 1-line summaries |
+| **L2** | `project_context/**/*.md` | Only default + matched module docs | Code-invisible intent, non-goals, rejected alternatives, hidden traps, boundaries, test entrypoints |
+| **L3** | Code, types, checks, design specs | On demand via `grep`/read while coding | Exact implementation values, executable mechanical invariants, adopted design prototypes |
 
-### Mapping Code Folders to Docs (`project_context/context.toml`)
+To keep always-on cost bounded while preserving awareness of what matters most during daily coding, `ty-context sync` (`inline_index: "auto"`, default) degrades the inline Context Map deterministically across **5 stages** ordered by importance and hit frequency before crossing the `12 KB` map / `20 KB` `AGENTS.md` safety caps (leaving 4 KB ahead of Antigravity's 24 KB truncation limit):
+
+1. **`full` (2-layer)**: all active on-demand owners inline (with single-level brace-folded `owns`) for 1-hop read/write discovery.
+2. **`core` (2-layer)**: defers low-frequency, unowned `verification`/`deployment` runbooks into one folder-grouped pointer line to `context.toml`, keeping every code-owning (`owns`), `area`, and `topic-only` doc 1-hop.
+3. **`compact` (2-layer)**: keeps every path and `owns` pattern intact while trimming verbose inline summaries to 72 chars.
+4. **`outline` (guided 3-layer)**: replaces the file list with a ~1 KB coarse signpost (defaults, areas, top-level owned code prefixes with doc counts, cross-cutting topic paths) so 3-layer lookup keeps turn-1 discoverability.
+5. **Pure 3-layer fallback (omitted)**: omits the inline block only if even `outline` exceeds the caps (or when `inline_index: false`), relying on `context.toml` and `ty-context context for <path>`.
+
+#### Mapping Code Folders to Docs (`project_context/context.toml`)
 
 ```toml
 default_files = ["project_context/architecture.md"]
@@ -198,14 +230,22 @@ Matched Context owners (2):
   project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
 ```
 
-> **Scale-proportional loading**: For small repos (3–5 docs under 16 KB), keep them in defaults and read in one turn (no inline map is emitted). For medium repos (~10–50+ docs), `ty-context sync` defaults to **2-layer mode (`inline_index: "auto"`)**, embedding a static Context Map (paths, single-level brace-folded `owns`, and 1-line summaries—no volatile byte counts) into `AGENTS.md` so agents jump straight to the right module in 1 hop instead of paying an extra lookup round-trip or forgetting to check `context.toml`. Before crossing the `12 KB` map (~3k token break-even envelope) or `20 KB` `AGENTS.md` safety cap (4 KB below Antigravity's 24 KB truncation limit), `sync` degrades deterministically across observable tiers—`full` → `core` (deferring low-frequency unowned `verification`/`deployment` runbooks behind one folder-grouped pointer line to `context.toml`) → `compact` (trimming verbose summary tails to 72 characters while keeping every path and `owns` intact) → `outline` (keeping a compact ~1 KB coarse signpost of top-level owned code prefixes with doc counts and cross-cutting topic paths for guided 3-layer lookup)—and only omits the block for **pure 3-layer lookup** if even `outline` overflows (or when `inline_index: false`). Use `grep`/code-search for code-recoverable symbols and RAG for massive enterprise wikis ([full trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
+### 3. Write Side: Context Write-Quality Constraints
 
-### Key Features
+Auto-sensing when to write only works if memory stays lean and readable over time. The `AGENTS.md` contract and `doctor` diagnostics enforce four write-quality rules that close the loop with progressive reading:
 
-1. **Size, readability, and routing health**: keeps startup and on-demand memory readable—`AGENTS.md` stays compact (~820t contract + auto-bounded Context Map with single-level `owns` prefix folding guarded at **12 KB / 20 KB** ahead of the **24 KB** host cap, plus `< 1 KB` headroom warnings), and `doctor` (including `--json` / `--strict`) watches advisory soft budgets on default docs (**6 KB** per file, **16 KB** total), active on-demand docs (**24 KB** per file with a **45 KB** single-read truncation warning, **32 KB** multi-owner match sets with per-file and shared-ancestor breakdowns), `owns`-less constraint nodes (respecting explicit `routing = "topic-only"` repo-wide docs), catch-all or stale `owns`, `archive` isolation (flagging residual `owns`), intra-`project_context/**` broken links/`#anchor`s, inline Context Map drift, and config shadowing (`AGENTS.override.md` / `GEMINI.md`), while `context for` flags oversized matches and broad-fallback or unowned edited paths.
-2. **Only what code cannot show—without turning Context into code comments**: enforce mechanical invariants in executable code (shared constants, types, lint, or tests) and let `grep` own code flows, symbol lists, and exact constants. Store in Context only durable code-invisible facts—rejected alternatives (e.g., skipping a cache after a stale-read bug), hidden runtime/build/platform traps (e.g., unwrapped virtualization nodes or closure retention), soft-target vs. hard-cap intent, non-goals, and tradeoffs with deletion conditions—written as self-contained prose for zero-context sessions (never compressed into cryptic shorthand, never migrated or duplicated into code comments, and revised in place rather than appended by date).
-3. **Auto-bounded tiered 2-layer → 3-layer progressive loading**: 95%+ of module body prose stays strictly on-demand so editing Module A never loads Modules B–Z; medium repos get 1-hop direct reading from `AGENTS.md`, while larger repos step down deterministically across `full → core → compact → outline` (keeping code-owner recall and coarse directory signposts intact) before falling back to pure 3-layer lookup with zero migration.
-4. **Lightweight**: starts with just 4 plain-text files in Git—no vector database, no background daemon, no LLM calls, optional CLI, and zero lock-in to any single editor or coding agent.
+- **Write only what reading the code cannot show**: record goals, non-goals, rejected alternatives (e.g., skipping a local TTL cache after a stale-read bug), hidden runtime/build/platform traps (e.g., unwrapped virtualization children or minifier closure leaks), soft-target vs. hard-cap intent, and operational entrypoints—never narrate code flows, list symbols/flags, or copy exact constants.
+- **Enforce mechanics in executable code—never dump Context into code comments**: lock mechanical invariants into shared constants, types, linters, or tests. Never migrate durable Context prose into source comments: comments pollute code and break pre-edit `owns` discovery whenever a new caller or wrapper is added elsewhere.
+- **Zero-context prose, updated in place**: write clear, self-contained sentences with *scope → conditions/exceptions → prevented cost → reassessment/deletion condition*—never compress into cryptic telegraph shorthand to game a byte budget. Replace or delete superseded facts in place instead of appending dated changelogs (Git owns history).
+- **Split cleanly, watch health without heavy gates**: when an owner grows large, prune stale history and code restatements → move mechanics into executable code → split by `owns`. Nonblocking `doctor` checks soft budgets (`6 KB` / `16 KB` defaults, `24 KB` / `32 KB` / `45 KB` on-demand reading windows, `< 1 KB` inline map headroom), `owns` blind spots or stale globs, `archive` isolation, broken intra-Context links/`#anchor`s, and host override shadowing (`AGENTS.override.md` / `GEMINI.md`).
+
+### 4. Sweet Spot: Where Tiny Context Fits Best
+
+Because the outer contract and inline Context Map always travel with every conversation within a hard budget, Tiny Context has an explicit sweet spot rather than trying to replace every tool:
+
+- **Too small (1–5 short docs, `< 16 KB`)**: skip layering and keep everything flat in defaults (`global.md` / `default_files`); `sync` emits no inline map.
+- **Sweet spot (~10–50+ active module docs)**: bounded always-on prefix cost buys 1-hop deterministic read/write awareness across Git branches—zero DB, zero daemon, zero index drift.
+- **Too large (hundreds/thousands of enterprise wikis or open-ended fuzzy search)**: use RAG or dedicated knowledge search systems for bulk corpora, keeping Tiny Context strictly for the repository's must-not-miss invariants ([full trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
 
 > Note: `validate-context` and `doctor` check structure and size budgets only—tests, CI, and human review still own code correctness, and we make no unverified speedup claims ([evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)).
 
