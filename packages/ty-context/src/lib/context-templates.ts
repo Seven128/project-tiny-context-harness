@@ -1,3 +1,3 @@
 export function globalContextTemplate(): string {
-  return "# Project Context\n\nTODO: Record the project goal, important boundaries, confirmed decisions and useful operation/source entrypoints as they become known. Do not invent facts to fill a template.\n";
+  return "# Project Context\n\nTODO: Record only durable facts that reading the code cannot show—project goals, non-goals, confirmed decisions/rejected alternatives, non-obvious boundaries, and key operation/source entrypoints (without turning Context into code comments). Do not invent facts to fill a template.\n";
 }

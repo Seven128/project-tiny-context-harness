@@ -158,11 +158,11 @@ export async function runDoctor(
           : "on-demand Context";
         if (file.exceeds_single_read_window) {
           report.warnings.push(
-            `Review oversized ${label} (exceeds typical single-read window of ${SINGLE_READ_WINDOW_WARNING_BYTES} bytes; prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
+            `Review oversized ${label} (exceeds typical single-read window of ${SINGLE_READ_WINDOW_WARNING_BYTES} bytes; prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
           );
         } else {
           report.warnings.push(
-            `Review oversized ${label} when useful (prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
+            `Review oversized ${label} when useful (prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
           );
         }
       }

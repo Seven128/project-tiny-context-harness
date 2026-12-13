@@ -37,7 +37,7 @@
 
 ```text
 your-repo/
-├── AGENTS.md                        # 极薄（~500 tokens）启动引导，所有 AI 编程工具共用
+├── AGENTS.md                        # 紧凑（~820t 契约）启动引导 + 自动护栏内联目录，所有 AI 编程工具共用
 └── project_context/
     ├── global.md                    # 项目目标、禁区边界、核心测试命令
     ├── context.toml                 # 可选路由表：声明哪份文档管哪个代码目录
@@ -87,7 +87,7 @@ npx --no-install ty-context init
 
 ### 2. 往 `project_context/global.md` 写 5–10 行真实项目规则
 
-只写代码本身看不出来、但新会话反复会踩坑的内容：
+只写阅读代码本身呈现不出来的持久事实（如被否决的方案与原因、隐藏的运行时/构建/平台坑点、限额属于软目标还是硬上限；不复述代码流程，也绝不把 Context 迁移成代码注释）：
 
 ```md
 # Payments Service
@@ -157,8 +157,8 @@ Tiny Context 按变化频率把上下文拆成 4 层，让新会话只加载本�
 
 | 层级 | 对应文件 | 何时加载 | 放什么 |
 | --- | --- | --- | --- |
-| **L0 + L1（默认 2 层）** | `AGENTS.md`（托管契约 + 自动同步的 Context Map） | 每次自动读（~640t 契约 + 精简静态 `owns` 目录，目录 `<= 12 KB` 且总计 `<= 20 KB`） | 极简读写契约 + 由 `context.toml` 派生的 1 跳直达目录（超安全护栏自动无缝退回 3 层） |
-| **L1（目录真源）** | `project_context/context.toml` | 供 `sync` / `doctor` / `context for` 读取 | 唯一结构化路由表，用目录前缀（`owns`）与 1 行摘要映射模块文档 |
+| **L0 + L1（默认 2 层）** | `AGENTS.md`（托管契约 + 自动同步的 Context Map） | 每次自动读（~820t 契约 + 折叠静态 `owns` 目录，目录 `<= 12 KB` 且总计 `<= 20 KB`） | 极简读写契约 + 由 `context.toml` 派生的 1 跳直达目录（超限时自动按 `full → core → compact → outline` 逐步降级，最后才退回纯 3 层） |
+| **L1（目录真源）** | `project_context/context.toml` | 供 `sync` / `doctor` / `context for` 读取 | 唯一结构化路由表，用目录前缀（`owns`）、可选 `routing = "topic-only"` 全仓主题声明与 1 行摘要映射模块文档 |
 | **L2** | `project_context/**/*.md` | 仅加载默认集 + 命中模块文档 | 代码表达不了的目标、非目标、选型取舍与可删条件、边界与测试入口 |
 | **L3** | 代码、类型、检查、设计原型 | 动手干活时通过 `grep`/读取按需查看 | 精确实现值、可代码化的机械约束（共享常量/类型/断言）与设计稿原件 |
 
@@ -180,6 +180,13 @@ role = "domain"
 read_policy = "on-demand"
 summary = "幂等键、Webhook 重试上限与清算恢复规则"
 owns = ["src/payments/recovery/**", "src/payments/webhooks/**"]
+
+[[context]]
+path = "project_context/engineering-rules.md"
+role = "foundation"
+read_policy = "on-demand"
+routing = "topic-only"
+summary = "不归属单一代码目录的跨全仓工程规范"
 ```
 
 本仓库实测效果（全库 10 份记忆文档共约 4,296 tokens；改 `init.ts` 时精准命中 2 份，**仅加载 ~1,025 tokens / 24%**）：
@@ -195,9 +202,9 @@ Matched Context owners (2):
 
 ### 核心特点
 
-1. **体积、可读性与路由健康度约束**：防止启动文档与按需文档静默膨胀、失联或压成电报体——`AGENTS.md` 托管契约压在 ~710 tokens，内联目录自动对同前缀 `owns` 做单层花括号折叠并受 **12 KB / 20 KB 安全护栏**保护（距上限 `< 1 KB` 时提前预警）；`doctor`（支持 `--json` / `--strict`）同时盯住默认文档软预算（单文件 **6 KB**、默认总计 **16 KB**）、活跃按需文档软预算（单文件 **24 KB**、超过 **45 KB** 提示单次读取截断风险、同路径多节点聚合 **32 KB** 且给出各文件字节与共享父文档拆解）、无 `owns` 悬空约束节点（支持对全仓横切文档显式标 `routing = "topic-only"`）、全仓通配或失效的静态 `owns` 路径、`archive` 归档隔离（拦截残留 `owns`）、`project_context/**` 内部链接与 `#anchor` 断链、内联目录漂移以及 `AGENTS.override.md` / `GEMINI.md` 配置遮蔽；`context for` 也会在查询期标注超大命中与宽泛通配/无匹配回退路径。
-2. **能代码化就别写进文档，行文面向零上下文且与代码解耦**：共享常量、类型约束、构建/载荷断言优先用代码机制锁住，函数与实现细节交给 `grep`；Context 只存代码表达不了的意图、非目标、未知坑点与可删条件，用完整自包含自然句写清条件与例外（超预算时先删旧史或按 `owns` 拆分，严禁压成缩写电报体），原地更新不写日期流水账，也不往代码注释里双写。
-3. **自适应 2 层 → 3 层渐进式读取**：95% 以上的模块正文始终按需读取（改 A 模块不加载 B~Z 模块），中型项目享 1 跳直达，超大型项目自动降级 3 层，零迁移成本。
+1. **体积、可读性与路由健康度约束**：防止启动文档与按需文档静默膨胀、失联或压成电报体——`AGENTS.md` 托管契约压在 ~820 tokens，内联目录自动对同前缀 `owns` 做单层花括号折叠并受 **12 KB / 20 KB 安全护栏**保护（距上限 `< 1 KB` 时提前预警）；`doctor`（支持 `--json` / `--strict`）同时盯住默认文档软预算（单文件 **6 KB**、默认总计 **16 KB**）、活跃按需文档软预算（单文件 **24 KB**、超过 **45 KB** 提示单次读取截断风险、同路径多节点聚合 **32 KB** 且给出各文件字节与共享父文档拆解）、无 `owns` 悬空约束节点（支持对全仓横切文档显式标 `routing = "topic-only"`）、全仓通配或失效的静态 `owns` 路径、`archive` 归档隔离（拦截残留 `owns`）、`project_context/**` 内部链接与 `#anchor` 断链、内联目录漂移以及 `AGENTS.override.md` / `GEMINI.md` 配置遮蔽；`context for` 也会在查询期标注超大命中与宽泛通配/无匹配回退路径。
+2. **代码相关只写代码呈现不出来的信息，且绝不把 Context 写成代码注释**：共享常量、类型约束、构建/载荷断言优先用可执行代码机制锁住，调用流程、符号清单与常量值交给代码本身和 `grep`；Context 只记录读代码看不出的意图、非目标、被否决的方案（如因脏读回灌放弃本地 TTL 缓存）、隐藏运行时/打包/平台坑点（如虚拟滚动子节点禁止外包层、防压缩闭包滞留）、软目标与硬上限的区分以及可删条件，用面向零上下文的自包含自然句原地更新（超预算时先删旧史或代码可读复述，或按 `owns` 拆分，严禁压成缩写电报体，也严禁把持久 Context 迁移或双写进代码注释）。
+3. **自适应四档 2 层 → 3 层渐进式读取**：95% 以上的模块正文始终按需读取（改 A 模块不加载 B~Z 模块）；中型项目享 1 跳直达，大型仓按 `full → core → compact → outline` 确定性逐步降级（优先保住代码模块 `owns` 召回与顶层目录路标），仅极端规模才退回纯 3 层，零迁移成本。
 4. **轻量**：默认只有 4 个纯文本 Git 文件，不需要向量库、后台进程或 LLM 调用，CLI 本身也可选；不绑定特定编辑器或 AI 工具，跨 Claude Code、Codex、Cursor、Antigravity 直接复用。
 
 > 说明：`validate-context` 和 `doctor` 只检查结构可恢复与大小预算，不验证文档内容对错，也不替代测试、CI 和人工评审（详见[评测边界](docs/benchmarking.md)）。
@@ -238,14 +245,14 @@ Matched Context owners (2):
 
 <br />
 
-当前源码版本 **0.16.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
+当前源码版本 **0.16.1**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
 
 ### 安全文件维护与同步
 
 ```sh
 # 创建、登记、安全移动 Context 文件（默认预览，加 --apply 落盘）
 npx --no-install ty-context context create --path project_context/payments.md --role domain
-npx --no-install ty-context context register --path project_context/payments.md --role domain --summary "支付边界" --owns "src/payments/**" [--apply]
+npx --no-install ty-context context register --path project_context/payments.md --role domain --summary "支付边界" --owns "src/payments/**" [--routing path|topic-only] [--apply]
 npx --no-install ty-context context move --from project_context/payments.md --to project_context/billing.md [--apply]
 npx --no-install ty-context context transaction status|complete|rollback
 

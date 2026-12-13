@@ -42,14 +42,16 @@ Keep durable project facts in one place (`AGENTS.md` + `project_context/**`):
 - Cursor rules: keep editor-specific behavior there, not a second copy of architecture or non-goals.
 - Antigravity / OpenCode / Gemini / Codex folders: use them for host config and project Skills, not separate project memory.
 
-Put in `project_context/**` (edited and pruned in place; leave history to Git):
+Put in `project_context/**` (edited and pruned in place; leave history to Git; for code-related facts, write **only what reading the code cannot show**):
 - project goal and explicit non-goals
-- ownership, dependency and lifecycle boundaries
-- confirmed user decisions and irreducible performance, memory, lifecycle, or payload/budget constraints anchored via `owns` (module, runtime-host, or shared-contract owner), each with scope, prevented cost, and reassessment or deletion conditions
-- repeatable validation and operational entrypoints
+- rejected alternatives and prevented failure modes (for example, why a query intentionally skips a local TTL cache after a stale-read bug, or why a gesture/engine option was rejected)
+- hidden runtime, build/minifier, or platform traps (for example, why a virtualized list's children must stay unwrapped, why factories avoid capturing page closures, or a dev-tool bug requiring real-device verification)
+- ownership, dependency, and lifecycle boundaries, plus intent behind non-obvious limits (such as whether a memory/texture constant is a soft pressure target vs. a hard cap) anchored via `owns` (module, runtime-host, or shared-contract owner), each with scope, conditions/exceptions, prevented cost, and reassessment or deletion conditions
+- confirmed user decisions and repeatable validation or operational entrypoints
 
-Keep outside `project_context/**`:
-- code restatements, symbol inventories, and mechanical invariants enforceable via shared constants, types, lint, or build/test assertions (enforce those in code and delete the prose)
+Keep outside `project_context/**`—and **do not migrate durable Context into code comments**:
+- code restatements: internal call flows, helper/flag/field inventories, and exact code/CSS/token constants already readable from source (reference the source file or symbol instead)
+- mechanical invariants enforceable via **executable** code—shared constants, types, lint, or build/test assertions (enforce those in executable code and delete the prose; never turn durable Context prose into source comments)
 - full user docs, API references, release logs, dated append-only change logs, and issue backlogs
 - pathless global optimization grab-bags detached from `owns`-routed owners
 - task progress, one-off test outputs and debugging transcripts
@@ -57,13 +59,13 @@ Keep outside `project_context/**`:
 
 ## 4. Context Pruning Audit (3-Step Slimming)
 
-When adopting or slimming an existing repository whose docs have grown large, run `npx --no-install ty-context doctor --json` to locate oversized nodes and `owns`-less constraint docs, then classify statements in three passes:
+When adopting or slimming an existing repository whose docs have grown large, run `npx --no-install ty-context doctor --json` to locate oversized nodes, multi-owner match-set hotspots (with per-file and shared-ancestor breakdowns), `owns`-less constraint docs, stale static `owns`, archived nodes with residual `owns`, and broken internal `#anchor` links, then classify statements in three passes:
 
-1. **Restates code, types, or dated history → delete**: rely on `grep`/code-search for current implementation and Git for history.
-2. **Enforceable mechanically → move to code and delete prose**: turn cross-file cap sync (e.g., matching list limits and cache LRU limits), dependency rules, or payload budgets into shared constants, types, lint rules, or lightweight assertions.
-3. **Irreducible judgment, non-goal, or unknown-unknown pitfall → keep concisely in place**: place it in the `owns`-anchored module, runtime-host, or shared-contract owner with **scope → prevented cost → reassessment/deletion condition**.
+1. **Restates code-visible details, types, or dated history → delete**: remove narrated call flows, helper/flag inventories, and copied constants/tokens that reading the code already shows; rely on `grep`/code-search for current implementation and Git for history; mark retired historical docs `role = "archive"` and clear their `owns` so they stay isolated from active routing and health totals.
+2. **Enforceable mechanically → move to executable code (never code comments) and delete prose**: turn cross-file cap sync (e.g., matching list limits and cache LRU limits), dependency rules, or payload budgets into executable shared constants, types, lint rules, or lightweight assertions. Never "slim" Context by dumping its prose explanations into source code comments—comments are invisible to `owns` routing before an edit and clutter code.
+3. **Code-invisible judgment, rejected alternative, non-goal, or hidden platform/runtime trap → keep in clear, self-contained prose**: place it in the `owns`-anchored module, runtime-host, or shared-contract owner (or declare `routing = "topic-only"` explicitly for genuine repo-wide cross-cutting references) with **scope → conditions/exceptions → prevented cost → reassessment/deletion condition**. Never compress prose into cryptic shorthand or slash-jargon just to fit a byte budget—if a doc still exceeds the 24 KB soft budget after pruning and executable-code enforcement, split it cleanly by `owns` and re-run `doctor` to catch any broken internal Markdown links or `#anchor` fragments.
 
-After editing `project_context/context.toml`, run `npx --no-install ty-context sync` to refresh the derived 2-layer Context Map inside `AGENTS.md` (enabled by default in `inline_index: "auto"` mode within the 12 KB map / 20 KB `AGENTS.md` safety caps; set `inline_index: false` in `<harness-root>/config.yaml` to stay in 3-layer mode).
+After editing `project_context/context.toml`, run `npx --no-install ty-context sync` to refresh the derived Context Map inside `AGENTS.md` (enabled by default in `inline_index: "auto"` mode, stepping down deterministically across `full` → `core` → `compact` → `outline` within the 12 KB map / 20 KB `AGENTS.md` safety caps before falling back to pure 3-layer lookup; set `inline_index: false` in `<harness-root>/config.yaml` to opt out).
 
 ## 5. Validate and Sanity-Check Recovery
 

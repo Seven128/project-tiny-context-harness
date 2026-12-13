@@ -134,7 +134,7 @@ owns = ["src/solo/**"]
   assert.match(infoText,/archived: 1/);
 
   const warningText=report.warnings.join("\n");
-  assert.match(warningText,/exceeds typical single-read window of 46080 bytes.*rather than compressing into shorthand.*huge-sky\.md/);
+  assert.match(warningText,/exceeds typical single-read window of 46080 bytes.*code-readable restatements.*rather than compressing into shorthand or moving Context into code comments.*huge-sky\.md/);
   assert.match(warningText,/Review oversized on-demand Context when useful.*medium-solo\.md/);
   assert.match(warningText,/Review combined Context size matched by src\/billing\/\*\*.*billing-perf\.md \(\d+ B\)/);
   assert.match(warningText,/Review on-demand architecture Context with no owns patterns.*floating-arch\.md/);
@@ -181,10 +181,18 @@ test("schema-5 repo upgrades cleanly via upgrade --check (sync-only) and sync re
  assert.match(updated,/rather than appending dated changelogs/);
  assert.match(updated,/self-contained prose for a zero-context fresh session/);
  assert.match(updated,/never compress into cryptic shorthand/);
+ assert.match(updated,/For code-related facts, record only what reading the code cannot show/);
+ assert.match(updated,/skipping a cache after a stale-read bug/);
+ assert.match(updated,/soft-target vs\. hard-cap intent/);
+ assert.match(updated,/never narrating code flows, symbol\/flag lists, or copying code\/design values/);
  assert.match(updated,/Prefer enforcing mechanical invariants in code/);
+ assert.match(updated,/never turn or move durable Context into code comments/);
  assert.match(updated,/owns`-anchored module, runtime-host, or shared-contract owner/);
  assert.match(updated,/reassessment\/deletion condition/);
  assert.doesNotMatch(updated,/local comment/);
+ const globalMd=await readFile(path.join(root,"project_context/global.md"),"utf8");
+ assert.match(globalMd,/reading the code cannot show/);
+ assert.match(globalMd,/without turning Context into code comments/);
  assert.deepEqual((await runSync(root)).changed,[]);
 });
 

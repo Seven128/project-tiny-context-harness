@@ -223,8 +223,8 @@ export function inspectContextNodeAdvisories(input: {
     advisories.push({
       code: "oversized_on_demand_file",
       message: exceedsWindow
-        ? `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget) and exceeds a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand.`
-        : `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget); prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand.`,
+        ? `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget) and exceeds a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments.`
+        : `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget); prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments.`,
       bytes: input.bytes,
       est_tokens: estTokens,
       soft_budget_bytes: onDemandBudget,
@@ -292,8 +292,8 @@ export function buildContextForAdvisories(input: {
       est_tokens: match.entry.est_tokens,
       exceeds_single_read_window: exceedsWindow,
       message: exceedsWindow
-        ? `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens), exceeding a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); read across chunks instead of skimming past constraints, and prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand.`
-        : `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens > ${fileBudget} byte soft budget); read in full rather than skimming, and prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand.`,
+        ? `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens), exceeding a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); read across chunks instead of skimming past constraints, and prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments.`
+        : `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens > ${fileBudget} byte soft budget); read in full rather than skimming, and prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments.`,
     });
   }
 
@@ -303,7 +303,7 @@ export function buildContextForAdvisories(input: {
       code: "oversized_match_set",
       bytes: input.total_bytes,
       est_tokens: totalTokens,
-      message: `Matched Context totals ${input.total_bytes} bytes (~${totalTokens} est. tokens across ${input.matches.length} files > ${matchBudget} byte soft budget); read oversized owners completely rather than truncating, and prune stale history or split/narrow owns rather than compressing into shorthand.`,
+      message: `Matched Context totals ${input.total_bytes} bytes (~${totalTokens} est. tokens across ${input.matches.length} files > ${matchBudget} byte soft budget); read oversized owners completely rather than truncating, and prune stale history/code-readable restatements or split/narrow owns rather than compressing into shorthand or moving Context into code comments.`,
     });
   }
 

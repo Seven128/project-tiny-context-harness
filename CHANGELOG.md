@@ -3,6 +3,12 @@
 All notable changes to **Tiny Context** (`project-tiny-context-harness`) are documented here.
 For full release artifacts and tags, see [GitHub Releases](https://github.com/Seven128/project-tiny-context-harness/releases).
 
+## [0.16.1] - 2026-12-14
+
+### Changed
+- **Code-invisible content filter & anti-code-comment guardrail in L0 contract**: updated `AGENTS_CORE.md` (~3.2 KB / ~820 tokens), the `init` `global.md` template, and `doctor` / `context inspect` / `context for` oversized-file advisories to require that code-related Context record only what reading the code cannot show—with concrete examples (rejected alternatives such as skipping a cache after a stale-read bug, hidden runtime/build/platform traps such as unwrapped layout nodes or closure leaks, and soft-target vs. hard-cap intent)—while never narrating code flows, symbol/flag inventories, or copying code/design values. Explicitly clarified that moving mechanical invariants to code means **executable** code (shared constants, types, lint, assertions, or tests) and **never turning or moving durable Context into code comments**.
+- **Updated design principles, adoption guide, FAQ, and READMEs**: added concrete contrast tables and guidance distinguishing Context (code-invisible intent), executable code, and code comments across `docs/DESIGN_PRINCIPLES.md`, `docs/adopt-existing-repo.md`, `docs/faq.md`, `PROJECT_SPEC.md`, `README.md`, and `README.zh-CN.md`, and aligned 4-tier inline Context Map (`full` → `core` → `compact` → `outline`) documentation across public guides.
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

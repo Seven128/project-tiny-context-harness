@@ -37,7 +37,7 @@ Instead of stuffing everything into one giant rules file or running a vector dat
 
 ```text
 your-repo/
-├── AGENTS.md                        # Tiny (~500 tokens) startup guide shared by all coding agents
+├── AGENTS.md                        # Compact (~820t contract) startup guide + auto-bounded Context Map shared by all coding agents
 └── project_context/
     ├── global.md                    # Project goals, non-goals, and core verification commands
     ├── context.toml                 # Optional map: which doc covers which code folder
@@ -87,7 +87,7 @@ That creates **only 4 files**: `AGENTS.md`, `.agent/config.yaml`, `project_conte
 
 ### 2. Write 5–10 lines of real project rules in `project_context/global.md`
 
-Only write things a fresh agent cannot easily guess from code alone:
+Only write durable facts that reading the code cannot show (for example, rejected approaches, hidden runtime/platform traps, or whether a limit is a soft target vs. a hard cap—never narrate code flows or dump Context into code comments):
 
 ```md
 # Payments Service
@@ -157,8 +157,8 @@ Tiny Context splits project memory into 4 layers by change frequency so fresh se
 
 | Layer | File | When it's loaded | What goes here |
 | --- | --- | --- | --- |
-| **L0 + L1 (2-layer default)** | `AGENTS.md` (managed block + auto-synced Context Map) | Always (~640t contract + compact static `owns` map when `<= 12 KB` / `AGENTS.md <= 20 KB`) | Short read/write contract + 1-hop static directory derived from `context.toml` (auto-falls back to 3-layer `context.toml` lookup past safety caps) |
-| **L1 (source of truth)** | `project_context/context.toml` | Source for `sync`, `doctor`, and `context for` | Canonical map binding code folder globs (`owns`) and 1-line summaries to owning docs |
+| **L0 + L1 (2-layer default)** | `AGENTS.md` (managed block + auto-synced Context Map) | Always (~820t contract + folded static `owns` map within `12 KB` map / `20 KB` `AGENTS.md` caps) | Short read/write contract + 1-hop static directory derived from `context.toml` (auto-steps down `full → core → compact → outline` before pure 3-layer fallback) |
+| **L1 (source of truth)** | `project_context/context.toml` | Source for `sync`, `doctor`, and `context for` | Canonical map binding code folder globs (`owns`), optional `routing = "topic-only"` cross-cutting docs, and 1-line summaries to owning docs |
 | **L2** | `project_context/**/*.md` | Only default + matched module docs | Irreducible non-code intent, non-goals, decision rationale with deletion conditions, boundaries, test entrypoints |
 | **L3** | Code, types, checks, design specs | On demand via `grep`/read while coding | Exact implementation values, mechanical invariants (shared constants/types/assertions), adopted design prototypes |
 
@@ -180,6 +180,13 @@ role = "domain"
 read_policy = "on-demand"
 summary = "Idempotency keys, webhook retry limits, and settlement recovery rules"
 owns = ["src/payments/recovery/**", "src/payments/webhooks/**"]
+
+[[context]]
+path = "project_context/engineering-rules.md"
+role = "foundation"
+read_policy = "on-demand"
+routing = "topic-only"
+summary = "Cross-cutting engineering conventions not owned by one code folder"
 ```
 
 Real output measured on this repository (10 memory docs totaling ~4,296 estimated tokens — editing `init.ts` matches just 2 owning docs, **~1,025 tokens / 24%**):
@@ -195,9 +202,9 @@ Matched Context owners (2):
 
 ### Key Features
 
-1. **Size, readability, and routing health**: keeps startup and on-demand memory readable—`AGENTS.md` stays compact (~710t contract + auto-bounded Context Map with single-level `owns` prefix folding guarded at **12 KB / 20 KB** ahead of the **24 KB** host cap, plus `< 1 KB` headroom warnings), and `doctor` (including `--json` / `--strict`) watches advisory soft budgets on default docs (**6 KB** per file, **16 KB** total), active on-demand docs (**24 KB** per file with a **45 KB** single-read truncation warning, **32 KB** multi-owner match sets with per-file and shared-ancestor breakdowns), `owns`-less constraint nodes (respecting explicit `routing = "topic-only"` repo-wide docs), catch-all or stale `owns`, `archive` isolation (flagging residual `owns`), intra-`project_context/**` broken links/`#anchor`s, inline Context Map drift, and config shadowing (`AGENTS.override.md` / `GEMINI.md`), while `context for` flags oversized matches and broad-fallback or unowned edited paths.
-2. **Code enforces mechanics; Context keeps clear, irreducible intent**: prefer shared constants, types, lint, or tests for mechanical invariants and `grep` for implementation details. Store only non-code intent, non-goals, unknown-unknown pitfalls, and tradeoffs with deletion conditions—written as self-contained prose for zero-context sessions (never compressed into cryptic shorthand; prune stale history or split by `owns` instead), revised in place rather than appended by date, and cleanly decoupled from code comments.
-3. **Auto-bounded 2-layer → 3-layer progressive loading**: 95%+ of module body prose stays strictly on-demand so editing Module A never loads Modules B–Z; medium repos get 1-hop direct reading from `AGENTS.md` while giant repos degrade automatically to 3-layer lookup with zero migration.
+1. **Size, readability, and routing health**: keeps startup and on-demand memory readable—`AGENTS.md` stays compact (~820t contract + auto-bounded Context Map with single-level `owns` prefix folding guarded at **12 KB / 20 KB** ahead of the **24 KB** host cap, plus `< 1 KB` headroom warnings), and `doctor` (including `--json` / `--strict`) watches advisory soft budgets on default docs (**6 KB** per file, **16 KB** total), active on-demand docs (**24 KB** per file with a **45 KB** single-read truncation warning, **32 KB** multi-owner match sets with per-file and shared-ancestor breakdowns), `owns`-less constraint nodes (respecting explicit `routing = "topic-only"` repo-wide docs), catch-all or stale `owns`, `archive` isolation (flagging residual `owns`), intra-`project_context/**` broken links/`#anchor`s, inline Context Map drift, and config shadowing (`AGENTS.override.md` / `GEMINI.md`), while `context for` flags oversized matches and broad-fallback or unowned edited paths.
+2. **Only what code cannot show—without turning Context into code comments**: enforce mechanical invariants in executable code (shared constants, types, lint, or tests) and let `grep` own code flows, symbol lists, and exact constants. Store in Context only durable code-invisible facts—rejected alternatives (e.g., skipping a cache after a stale-read bug), hidden runtime/build/platform traps (e.g., unwrapped virtualization nodes or closure retention), soft-target vs. hard-cap intent, non-goals, and tradeoffs with deletion conditions—written as self-contained prose for zero-context sessions (never compressed into cryptic shorthand, never migrated or duplicated into code comments, and revised in place rather than appended by date).
+3. **Auto-bounded tiered 2-layer → 3-layer progressive loading**: 95%+ of module body prose stays strictly on-demand so editing Module A never loads Modules B–Z; medium repos get 1-hop direct reading from `AGENTS.md`, while larger repos step down deterministically across `full → core → compact → outline` (keeping code-owner recall and coarse directory signposts intact) before falling back to pure 3-layer lookup with zero migration.
 4. **Lightweight**: starts with just 4 plain-text files in Git—no vector database, no background daemon, no LLM calls, optional CLI, and zero lock-in to any single editor or coding agent.
 
 > Note: `validate-context` and `doctor` check structure and size budgets only—tests, CI, and human review still own code correctness, and we make no unverified speedup claims ([evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)).
@@ -238,14 +245,14 @@ See the full [Comparison Guide](https://github.com/Seven128/project-tiny-context
 
 <br />
 
-- **Source version**: `0.16.0` | **Schema**: `5` (`upgrade-required` from schema 4)
+- **Source version**: `0.16.1` | **Schema**: `5` (`upgrade-required` from schema 4)
 
 ### Safe File Maintenance & Sync
 
 ```sh
 # Create, register, and move Context files with dry-run previews and recoverable journals
 npx --no-install ty-context context create --path project_context/payments.md --role domain
-npx --no-install ty-context context register --path project_context/payments.md --role domain --summary "Payment boundaries" --owns "src/payments/**" [--apply]
+npx --no-install ty-context context register --path project_context/payments.md --role domain --summary "Payment boundaries" --owns "src/payments/**" [--routing path|topic-only] [--apply]
 npx --no-install ty-context context move --from project_context/payments.md --to project_context/billing.md [--apply]
 npx --no-install ty-context context transaction status|complete|rollback
 
