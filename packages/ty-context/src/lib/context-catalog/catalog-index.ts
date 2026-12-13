@@ -6,7 +6,11 @@ import {
   type ContextForAdvisory,
 } from "./catalog-health.js";
 import { compareUtf8Paths, normalizeContextPath } from "./catalog-paths.js";
-import type { ContextRole } from "./catalog-portable-contract.js";
+import {
+  normalizeContextRoutingMode,
+  type ContextRole,
+  type ContextRoutingMode,
+} from "./catalog-portable-contract.js";
 import type { CatalogDiagnostic, ContextCatalog } from "./catalog-types.js";
 
 export { estimateTokens, type ContextForAdvisory } from "./catalog-health.js";
@@ -26,6 +30,7 @@ export interface ContextIndexEntry {
   area_id: string | null;
   area_root: string | null;
   owns: string[];
+  routing: ContextRoutingMode | null;
   summary: string | null;
   read_when: string | null;
   triggers: string[];
@@ -111,6 +116,9 @@ export function buildContextIndex(catalog: ContextCatalog): ContextIndexResult {
       area_id: registered.area?.id ?? null,
       area_root: registered.area?.root ?? null,
       owns: [...(registered.context?.owns ?? [])],
+      routing: registered.context?.routing
+        ? (normalizeContextRoutingMode(registered.context.routing) ?? null)
+        : null,
       summary: registered.area?.summary ?? registered.context?.summary ?? null,
       read_when: registered.context?.read_when ?? null,
       triggers: [...(registered.context?.triggers ?? [])],
@@ -135,6 +143,7 @@ export function buildContextIndex(catalog: ContextCatalog): ContextIndexResult {
       area_id: null,
       area_root: null,
       owns: [],
+      routing: null,
       summary: null,
       read_when: null,
       triggers: [],
@@ -156,6 +165,7 @@ export function buildContextIndex(catalog: ContextCatalog): ContextIndexResult {
       area_id: null,
       area_root: null,
       owns: [],
+      routing: null,
       summary: null,
       read_when: null,
       triggers: [],
@@ -178,6 +188,7 @@ export function buildContextIndex(catalog: ContextCatalog): ContextIndexResult {
       area_id: null,
       area_root: null,
       owns: [],
+      routing: null,
       summary: null,
       read_when: null,
       triggers: [],
@@ -304,11 +315,13 @@ export function resolveContextForTargets(
   };
 
   for (const entry of index.entries) {
+    const isArchive = entry.role === "archive";
     for (const target of targets) {
       if (target === entry.path) {
         record(entry, `direct:${target}`, 400);
         continue;
       }
+      if (isArchive) continue;
       for (const pattern of entry.owns) {
         if (matchOwnPattern(pattern, target)) {
           const staticLength = staticPrefixLength(pattern);
@@ -329,20 +342,23 @@ export function resolveContextForTargets(
       }
     }
 
-    for (const query of queries) {
-      const needle = query.toLowerCase();
-      const hitFields: string[] = [];
-      if (entry.triggers.some((t) => t.toLowerCase().includes(needle)))
-        hitFields.push("triggers");
-      if (entry.summary?.toLowerCase().includes(needle))
-        hitFields.push("summary");
-      if (entry.read_when?.toLowerCase().includes(needle))
-        hitFields.push("read_when");
-      if (entry.area_id?.toLowerCase().includes(needle)) hitFields.push("area");
-      if (entry.role?.toLowerCase().includes(needle)) hitFields.push("role");
-      if (entry.path.toLowerCase().includes(needle)) hitFields.push("path");
-      if (hitFields.length > 0) {
-        record(entry, `query:${query} (${hitFields.join(",")})`, 150);
+    if (!isArchive) {
+      for (const query of queries) {
+        const needle = query.toLowerCase();
+        const hitFields: string[] = [];
+        if (entry.triggers.some((t) => t.toLowerCase().includes(needle)))
+          hitFields.push("triggers");
+        if (entry.summary?.toLowerCase().includes(needle))
+          hitFields.push("summary");
+        if (entry.read_when?.toLowerCase().includes(needle))
+          hitFields.push("read_when");
+        if (entry.area_id?.toLowerCase().includes(needle))
+          hitFields.push("area");
+        if (entry.role?.toLowerCase().includes(needle)) hitFields.push("role");
+        if (entry.path.toLowerCase().includes(needle)) hitFields.push("path");
+        if (hitFields.length > 0) {
+          record(entry, `query:${query} (${hitFields.join(",")})`, 150);
+        }
       }
     }
 
@@ -467,6 +483,7 @@ function formatIndexLine(entry: ContextIndexEntry): string {
   else if (entry.role) meta.push(entry.role);
   else meta.push(entry.source);
   if (entry.area_root) meta.push(`root=${entry.area_root}`);
+  if (entry.routing === "topic-only") meta.push("topic-only");
   if (entry.owns.length > 0) {
     const preview =
       entry.owns.length <= 2

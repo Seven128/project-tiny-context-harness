@@ -8,6 +8,7 @@ export interface ManifestContextBlockInput {
   read_policy: string;
   summary?: string;
   owns?: string[];
+  routing?: string;
   read_when?: string;
   triggers?: string[];
   default_children?: string[];
@@ -156,10 +157,9 @@ function renderContextBlock(
     `role = ${tomlBasicString(input.role)}`,
     `read_policy = ${tomlBasicString(input.read_policy)}`,
   ];
-  if (input.summary)
-    lines.push(`summary = ${tomlBasicString(input.summary)}`);
-  if (input.owns?.length)
-    lines.push(`owns = ${tomlStringArray(input.owns)}`);
+  if (input.summary) lines.push(`summary = ${tomlBasicString(input.summary)}`);
+  if (input.owns?.length) lines.push(`owns = ${tomlStringArray(input.owns)}`);
+  if (input.routing) lines.push(`routing = ${tomlBasicString(input.routing)}`);
   if (input.read_when)
     lines.push(`read_when = ${tomlBasicString(input.read_when)}`);
   if (input.triggers?.length)

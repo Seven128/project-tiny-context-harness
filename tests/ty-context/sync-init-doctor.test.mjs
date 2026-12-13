@@ -8,6 +8,7 @@ import {fileURLToPath} from "node:url";
 import {runInit} from "../../packages/ty-context/dist/lib/init.js";
 import {runSync} from "../../packages/ty-context/dist/lib/sync-engine.js";
 import {runDoctor} from "../../packages/ty-context/dist/lib/doctor.js";
+import {foldOwnsPatterns} from "../../packages/ty-context/dist/lib/context-catalog/catalog-inline-index.js";
 import {writePackageHarnessRoot} from "../../packages/ty-context/dist/lib/package-json-config.js";
 
 const repoRoot=fileURLToPath(new URL("../..",import.meta.url));
@@ -130,7 +131,7 @@ summary = "Historical record"
  assert.match(syncedAgents,/User before\./);
  assert.match(syncedAgents,/User after\./);
  assert.match(syncedAgents,/<!-- ty-context:index:begin -->/);
- assert.match(syncedAgents,/`modules\/sky\.md` \[owns: src\/sky\/\*\*, src\/spot\/\*\*\] — Sky rules &lt;!-- do not break markers --&gt;/);
+ assert.match(syncedAgents,/`modules\/sky\.md` \[owns: src\/\{sky,spot\}\/\*\*\] — Sky rules &lt;!-- do not break markers --&gt;/);
  assert.doesNotMatch(syncedAgents,/modules\/old\.md/);
  assert.deepEqual((await runSync(root)).changed,[]);
 
@@ -191,6 +192,146 @@ summary = "Updated sky summary"
  const blocked=await runSync(root);
  assert.ok(blocked.blocked.some((line)=>line.includes("inline index")));
  assert.equal(await readFile(agentsPath,"utf8"),broken);
+});
+test("foldOwnsPatterns produces optimal single-level braces and doctor warns when inline Context Map headroom is below 1KB",async(t)=>{
+ // Shared prefix + shared /** suffix
+ assert.deepEqual(
+  foldOwnsPatterns(["apps/miniapp/src/components/**","apps/miniapp/src/styles/**","apps/miniapp/src/theme/**"]),
+  ["apps/miniapp/src/{components,styles,theme}/**"],
+ );
+ // Chooses deeper subgroup folding when shorter than outer flat brace
+ assert.deepEqual(
+  foldOwnsPatterns(["packages/pkg/source-mappings.yaml","packages/pkg/src/lib/a.ts","packages/pkg/src/lib/b.ts","packages/pkg/src/lib/c.ts"]),
+  ["packages/pkg/source-mappings.yaml","packages/pkg/src/lib/{a.ts,b.ts,c.ts}"],
+ );
+ // Never emits nested braces and preserves patterns containing existing braces
+ const mixed=foldOwnsPatterns(["apps/x/src/pages/map/*","apps/x/src/pages/map/native/*","apps/x/src/pages/map/native/a/**","apps/x/src/pages/map/native/b/**"]);
+ assert.equal(mixed.some((entry)=>/\{[^{}]*\{/.test(entry)),false);
+ assert.deepEqual(foldOwnsPatterns(["src/{a,b}/**","src/c/**"]),["src/{a,b}/**","src/c/**"]);
+
+ // Doctor headroom warning triggers when active inline map leaves < 1KB before 20KB AGENTS.md cap.
+ const root=await fixture(t);await runInit(root,{adopt:false,force:false});
+ await mkdir(path.join(root,"project_context/modules"),{recursive:true});
+ await mkdir(path.join(root,"src/sky"),{recursive:true});
+ await writeFile(path.join(root,"project_context/modules/sky.md"),"# Sky\n");
+ await writeFile(path.join(root,"project_context/context.toml"),`[[context]]
+path = "project_context/modules/sky.md"
+role = "subdomain"
+read_policy = "on-demand"
+owns = ["src/sky/**"]
+summary = "Sky boundaries"
+`);
+ // Fill user prose so managed block (~2.9KB) + inline map (~0.35KB) + user prose (~16.1KB) lands ~19.4KB (< 20KB cap, < 1KB headroom).
+ const agentsPath=path.join(root,"AGENTS.md");
+ await writeFile(agentsPath,`# Rules\n\n${"u".repeat(16_150)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ await runSync(root);
+ const report=await runDoctor(root);
+ assert.equal(report.inline_index?.state,"active");
+ assert.equal(report.inline_index?.tier,"full");
+ assert.ok((report.inline_index?.agents_headroom_bytes ?? 9999) < 1_024);
+ assert.match(report.warnings.join("\n"),/nearing its safety cap/);
+});
+test("sync steps down gradually across full -> core -> compact inline Context Map tiers before falling back to 3-layer",async(t)=>{
+ const root=await fixture(t);await runInit(root,{adopt:false,force:false});
+ await mkdir(path.join(root,"project_context/modules"),{recursive:true});
+ await mkdir(path.join(root,"project_context/ops"),{recursive:true});
+ await mkdir(path.join(root,"src/core"),{recursive:true});
+ await mkdir(path.join(root,"infra/deploy"),{recursive:true});
+
+ const entries=[];
+ // 12 code-owned modules with verbose summaries (each ~200B full, ~130B compact)
+ for(let i=1;i<=12;i+=1){
+  const file=`project_context/modules/mod-${String(i).padStart(2,"0")}.md`;
+  await writeFile(path.join(root,file),`# Module ${i}\n`);
+  entries.push(`[[context]]
+path = "${file}"
+role = "subdomain"
+read_policy = "on-demand"
+owns = ["src/core/mod-${String(i).padStart(2,"0")}/**"]
+summary = "Module ${i} verbose lifecycle and state boundary description that stays readable in full mode but can safely trim when compact tier activates"
+`);
+ }
+ // 1 owned deployment doc (MUST stay in core tier because it has owns)
+ await writeFile(path.join(root,"project_context/ops/deploy-hub.md"),"# Deploy Hub\n");
+ entries.push(`[[context]]
+path = "project_context/ops/deploy-hub.md"
+role = "deployment"
+read_policy = "on-demand"
+owns = ["infra/deploy/**"]
+summary = "Deployment hub owning infrastructure definitions"
+`);
+ // 1 topic-only doc (MUST stay in core tier)
+ await writeFile(path.join(root,"project_context/architecture.md"),"# Architecture\n");
+ entries.push(`[[context]]
+path = "project_context/architecture.md"
+role = "architecture"
+read_policy = "on-demand"
+routing = "topic-only"
+summary = "Cross-cutting repository boundaries"
+`);
+ // 16 unowned operational runbooks (deferrable in core tier)
+ for(let i=1;i<=16;i+=1){
+  const file=`project_context/ops/runbook-${String(i).padStart(2,"0")}.md`;
+  await writeFile(path.join(root,file),`# Runbook ${i}\n`);
+  entries.push(`[[context]]
+path = "${file}"
+role = "${i%2===0?"deployment":"verification"}"
+read_policy = "on-demand"
+summary = "Low-frequency operational runbook number ${i} for release preview, host bootstrap, and incident drill checks"
+`);
+ }
+ await writeFile(path.join(root,"project_context/context.toml"),entries.join("\n"));
+
+ // Case 1: User prose sized so full (~6KB map + 12.5KB user + 2.9KB core > 20KB) steps down cleanly to core tier (~3.3KB map -> ~18.7KB total).
+ const agentsPath=path.join(root,"AGENTS.md");
+ await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(12_500)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ const coreSync=await runSync(root);
+ assert.deepEqual(coreSync.blocked,[]);
+ assert.match((coreSync.notices ?? []).join("\n"),/stepped down to core tier/);
+ const coreAgents=await readFile(agentsPath,"utf8");
+ assert.match(coreAgents,/## Context Map \(`project_context\/context\.toml`, core tier\)/);
+ assert.match(coreAgents,/`modules\/mod-01\.md` \[owns: src\/core\/mod-01\/\*\*\]/);
+ assert.match(coreAgents,/`ops\/deploy-hub\.md` \[owns: infra\/deploy\/\*\*\]/);
+ assert.match(coreAgents,/`architecture\.md` \[topic; architecture\]/);
+ assert.doesNotMatch(coreAgents,/`ops\/runbook-01\.md`/);
+ assert.match(coreAgents,/Operational runbooks \(16 verification\/deployment docs without owns under `ops\/\*\*`\): inspect `project_context\/context\.toml`/);
+ assert.deepEqual((await runSync(root)).changed,[]);
+ const coreDoctor=await runDoctor(root);
+ assert.equal(coreDoctor.inline_index?.state,"active");
+ assert.equal(coreDoctor.inline_index?.tier,"core");
+ assert.equal(coreDoctor.inline_index?.deferred_operational_count,16);
+ assert.match(coreDoctor.info.join("\n"),/tier=core; 16 unowned verification\/deployment runbooks deferred/);
+
+ // Case 2: Slightly more user prose pushes core (>20KB) down to compact tier (descriptions trimmed, paths & owns intact).
+ await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(14_350)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ const compactSync=await runSync(root);
+ assert.deepEqual(compactSync.blocked,[]);
+ assert.match((compactSync.notices ?? []).join("\n"),/stepped down to compact tier/);
+ const compactAgents=await readFile(agentsPath,"utf8");
+ assert.match(compactAgents,/## Context Map \(`project_context\/context\.toml`, compact tier\)/);
+ assert.match(compactAgents,/`modules\/mod-12\.md` \[owns: src\/core\/mod-12\/\*\*\] — [^…\n]+…/);
+ assert.deepEqual((await runSync(root)).changed,[]);
+ const compactDoctor=await runDoctor(root);
+ assert.equal(compactDoctor.inline_index?.state,"active");
+ assert.equal(compactDoctor.inline_index?.tier,"compact");
+ assert.equal(compactDoctor.inline_index?.deferred_operational_count,16);
+
+ // Case 3: More user prose pushes compact (>20KB) down to outline tier (~0.9KB coarse directory signpost for 3-layer lookup).
+ await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(15_600)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ const outlineSync=await runSync(root);
+ assert.deepEqual(outlineSync.blocked,[]);
+ assert.match((outlineSync.notices ?? []).join("\n"),/stepped down to outline tier/);
+ const outlineAgents=await readFile(agentsPath,"utf8");
+ assert.match(outlineAgents,/## Context Map \(`project_context\/context\.toml`, outline tier\)/);
+ assert.match(outlineAgents,/Owned code areas \(`owns`\): `src\/core\/\*\*` \(12 docs\), `infra\/deploy\/\*\*` \(1 doc\)/);
+ assert.match(outlineAgents,/Cross-cutting \/ topic docs \(1\): `architecture\.md`/);
+ assert.match(outlineAgents,/Operational runbooks \(16 verification\/deployment docs without owns under `ops\/\*\*`\)/);
+ assert.deepEqual((await runSync(root)).changed,[]);
+ const outlineDoctor=await runDoctor(root);
+ assert.equal(outlineDoctor.inline_index?.state,"active");
+ assert.equal(outlineDoctor.inline_index?.tier,"outline");
+ assert.equal(outlineDoctor.inline_index?.deferred_operational_count,16);
+ assert.match(outlineDoctor.info.join("\n"),/tier=outline; 16 unowned verification\/deployment runbooks deferred/);
 });
 test("top-level CLI handles --help, -h, --version, -v, and version",async()=>{
  const expectedVersion=JSON.parse(await readFile(path.join(repoRoot,"packages/ty-context/package.json"),"utf8")).version;

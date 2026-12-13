@@ -4,6 +4,7 @@ import {
   CONTEXT_LEGACY_READ_POLICY_SET,
   isContextReadPolicy,
   normalizeContextRole,
+  normalizeContextRoutingMode,
 } from "./catalog-portable-contract.js";
 import { catalogDiagnostic } from "./catalog-diagnostics.js";
 import {
@@ -184,6 +185,35 @@ export async function validateCatalogManifest(
     }
     for (const pattern of context.owns ?? []) {
       validateOwnPattern(pattern, context.line, relative, addError);
+    }
+    if (context.routing !== undefined) {
+      const routingMode = normalizeContextRoutingMode(context.routing);
+      if (!routingMode) {
+        addError(
+          "manifest_routing_unsupported",
+          `project_context/context.toml line ${context.line} has unsupported routing mode: ${context.routing}`,
+          { path: relative, line: context.line },
+        );
+      } else if (routingMode === "topic-only") {
+        if ((context.owns?.length ?? 0) > 0) {
+          addError(
+            "manifest_topic_only_with_owns",
+            `project_context/context.toml line ${context.line} combines routing = "topic-only" with owns patterns; remove owns or use path routing`,
+            { path: relative, line: context.line },
+          );
+        }
+        if (
+          !context.summary &&
+          !context.read_when &&
+          context.triggers.length === 0
+        ) {
+          addWarning(
+            "manifest_topic_only_missing_discovery",
+            `project_context/context.toml line ${context.line} declares routing = "topic-only" without summary, read_when, or triggers; add discovery metadata so fresh sessions know when to read it`,
+            { path: relative, line: context.line },
+          );
+        }
+      }
     }
     const role = normalizeContextRole(context.role);
     if (!role) {

@@ -1,7 +1,9 @@
 import { CLI_EXIT_CODES, CliCommandError } from "../cli-exit.js";
 import {
   normalizeContextRole,
+  normalizeContextRoutingMode,
   type ContextRole,
+  type ContextRoutingMode,
 } from "../context-catalog/catalog-portable-contract.js";
 import { normalizeContextPath } from "../context-catalog/catalog-paths.js";
 import { normalizeContextFilePath } from "../context-create/context-create-path.js";
@@ -15,6 +17,7 @@ export interface NormalizedRegisterInput {
   read_policy: "default" | "on-demand";
   summary?: string;
   owns: string[];
+  routing?: ContextRoutingMode;
   read_when?: string;
   triggers: string[];
   default_children: string[];
@@ -35,17 +38,31 @@ export function normalizeContextRegisterInput(
     argumentFailure(
       "context register --read-policy must be default or on-demand",
     );
+  let routing: ContextRoutingMode | undefined;
+  if (input.routing !== undefined) {
+    routing = normalizeContextRoutingMode(input.routing);
+    if (!routing)
+      argumentFailure(
+        `context register --routing must be path or topic-only: ${input.routing}`,
+      );
+  }
+  const owns = boundedUniqueValues(
+    (input.owns ?? []).map(normalizeContextPath),
+    "owns",
+    64,
+    512,
+  );
+  if (routing === "topic-only" && owns.length > 0)
+    argumentFailure(
+      "context register cannot combine --routing topic-only with --owns",
+    );
   return {
     path: contextPath,
     role,
     read_policy: readPolicy as "default" | "on-demand",
     summary: optionalBoundedText(input.summary, "summary", 256),
-    owns: boundedUniqueValues(
-      (input.owns ?? []).map(normalizeContextPath),
-      "owns",
-      64,
-      512,
-    ),
+    owns,
+    routing,
     read_when: optionalBoundedText(input.read_when, "read-when", 1024),
     triggers: boundedUniqueValues(input.triggers ?? [], "trigger", 64, 128),
     default_children: boundedUniqueValues(

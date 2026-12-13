@@ -21,6 +21,7 @@ import type {
   CatalogRegisteredContext,
   ContextCatalog,
 } from "./catalog-types.js";
+import { normalizeContextRoutingMode } from "./catalog-portable-contract.js";
 import { validateCatalogManifest } from "./catalog-validation.js";
 
 export interface LoadContextCatalogOptions {
@@ -296,6 +297,10 @@ function projectRegisteredContexts(
             owns: [...(entry.context.owns ?? [])]
               .map((value) => normalizeContextPath(value))
               .sort(compareUtf8Paths),
+            routing: entry.context.routing
+              ? (normalizeContextRoutingMode(entry.context.routing) ??
+                entry.context.routing.normalize("NFC"))
+              : undefined,
             triggers: [...entry.context.triggers]
               .map((value) => value.normalize("NFC"))
               .sort(compareUtf8Paths),

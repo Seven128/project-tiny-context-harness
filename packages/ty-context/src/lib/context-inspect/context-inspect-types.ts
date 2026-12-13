@@ -1,6 +1,9 @@
 import type { CatalogDiagnostic } from "../context-catalog/catalog-types.js";
 import type { ContextHealthAdvisory } from "../context-catalog/catalog-health.js";
-import type { ContextRole } from "../context-catalog/catalog-portable-contract.js";
+import type {
+  ContextRole,
+  ContextRoutingMode,
+} from "../context-catalog/catalog-portable-contract.js";
 import type { DefaultContextSelectionReason } from "../context-catalog/catalog-default-footprint.js";
 import type {
   ContextMarkdownReference,
@@ -16,6 +19,7 @@ export interface ContextInspectResult {
   read_policy: string | null;
   summary: string | null;
   owns: string[];
+  routing: ContextRoutingMode | null;
   read_when: string | null;
   triggers: string[];
   default_children: string[];

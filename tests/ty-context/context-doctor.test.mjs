@@ -119,35 +119,38 @@ owns = ["src/solo/**"]
 
  const report=await runDoctor(root);
  assert.deepEqual(report.errors,[]);
- assert.ok(report.on_demand_summary);
- assert.equal(report.on_demand_summary.file_count,9);
- assert.equal(report.on_demand_summary.largest_file?.path,"project_context/modules/huge-sky.md");
- assert.equal(report.on_demand_summary.unowned_operational_count,2);
- assert.deepEqual(report.on_demand_summary.unowned_constraint_nodes,[{path:"project_context/modules/floating-arch.md",role:"architecture"}]);
- assert.deepEqual(report.on_demand_summary.catch_all_owns,[{path:"project_context/modules/catch-all.md",patterns:["**"]}]);
+  assert.ok(report.on_demand_summary);
+  assert.equal(report.on_demand_summary.file_count,8);
+  assert.equal(report.on_demand_summary.archived_count,1);
+  assert.equal(report.on_demand_summary.largest_file?.path,"project_context/modules/huge-sky.md");
+  assert.equal(report.on_demand_summary.unowned_operational_count,2);
+  assert.deepEqual(report.on_demand_summary.unowned_constraint_nodes,[{path:"project_context/modules/floating-arch.md",role:"architecture"}]);
+  assert.deepEqual(report.on_demand_summary.catch_all_owns,[{path:"project_context/modules/catch-all.md",patterns:["**"]}]);
 
- const infoText=report.info.join("\n");
- assert.match(infoText,/On-demand files: 9;/);
- assert.match(infoText,/largest: project_context\/modules\/huge-sky\.md/);
- assert.match(infoText,/verification\/deployment nodes without owns: 2/);
+  const infoText=report.info.join("\n");
+  assert.match(infoText,/On-demand files: 8;/);
+  assert.match(infoText,/largest: project_context\/modules\/huge-sky\.md/);
+  assert.match(infoText,/verification\/deployment nodes without owns: 2/);
+  assert.match(infoText,/archived: 1/);
 
- const warningText=report.warnings.join("\n");
- assert.match(warningText,/exceeds typical single-read window of 46080 bytes.*huge-sky\.md/);
- assert.match(warningText,/Review oversized on-demand Context when useful.*medium-solo\.md/);
- assert.match(warningText,/Review combined Context size matched by src\/billing\/\*\*/);
- assert.match(warningText,/Review on-demand architecture Context with no owns patterns.*floating-arch\.md/);
- assert.match(warningText,/Review catch-all owns pattern on on-demand Context \(\*\*\).*catch-all\.md/);
- assert.doesNotMatch(warningText,/verify-runbook\.md/);
- assert.doesNotMatch(warningText,/deploy-runbook\.md/);
- assert.doesNotMatch(warningText,/legacy-archive\.md/);
+  const warningText=report.warnings.join("\n");
+  assert.match(warningText,/exceeds typical single-read window of 46080 bytes.*rather than compressing into shorthand.*huge-sky\.md/);
+  assert.match(warningText,/Review oversized on-demand Context when useful.*medium-solo\.md/);
+  assert.match(warningText,/Review combined Context size matched by src\/billing\/\*\*.*billing-perf\.md \(\d+ B\)/);
+  assert.match(warningText,/Review on-demand architecture Context with no owns patterns.*floating-arch\.md/);
+  assert.match(warningText,/Review catch-all owns pattern on on-demand Context \(\*\*\).*catch-all\.md/);
+  assert.doesNotMatch(warningText,/verify-runbook\.md/);
+  assert.doesNotMatch(warningText,/deploy-runbook\.md/);
+  assert.doesNotMatch(warningText,/legacy-archive\.md/);
 
- // CLI --json returns structured output, exits 0 non-strict and 1 under --strict.
- const jsonRun=spawnSync(process.execPath,[cli,"doctor","--json"],{cwd:root,encoding:"utf8",windowsHide:true});
- assert.equal(jsonRun.status,0,jsonRun.stderr);
- const parsed=JSON.parse(jsonRun.stdout);
- assert.equal(parsed.on_demand_summary.file_count,9);
- assert.equal(parsed.on_demand_summary.oversized_files.length,2);
- assert.ok(parsed.on_demand_summary.oversized_match_sets.some((entry)=>entry.representative_pattern==="src/billing/**"));
+  // CLI --json returns structured output, exits 0 non-strict and 1 under --strict.
+  const jsonRun=spawnSync(process.execPath,[cli,"doctor","--json"],{cwd:root,encoding:"utf8",windowsHide:true});
+  assert.equal(jsonRun.status,0,jsonRun.stderr);
+  const parsed=JSON.parse(jsonRun.stdout);
+  assert.equal(parsed.on_demand_summary.file_count,8);
+  assert.equal(parsed.on_demand_summary.archived_count,1);
+  assert.equal(parsed.on_demand_summary.oversized_files.length,2);
+  assert.ok(parsed.on_demand_summary.oversized_match_sets.some((entry)=>entry.representative_pattern==="src/billing/**" && entry.matched_files.length===3));
 
  const strictJsonRun=spawnSync(process.execPath,[cli,"doctor","--json","--strict"],{cwd:root,encoding:"utf8",windowsHide:true});
  assert.equal(strictJsonRun.status,1);
@@ -175,12 +178,145 @@ test("schema-5 repo upgrades cleanly via upgrade --check (sync-only) and sync re
  assert.deepEqual(synced.blocked,[]);
  const updated=await readFile(agentsPath,"utf8");
  assert.match(updated,/Keep user prose intact\./);
- assert.match(updated,/never append dated changelogs/);
+ assert.match(updated,/rather than appending dated changelogs/);
+ assert.match(updated,/self-contained prose for a zero-context fresh session/);
+ assert.match(updated,/never compress into cryptic shorthand/);
  assert.match(updated,/Prefer enforcing mechanical invariants in code/);
  assert.match(updated,/owns`-anchored module, runtime-host, or shared-contract owner/);
  assert.match(updated,/reassessment\/deletion condition/);
  assert.doesNotMatch(updated,/local comment/);
  assert.deepEqual((await runSync(root)).changed,[]);
+});
+
+test("doctor isolates archive nodes, supports routing = topic-only, detects shared hotspot ancestors, stale owns, and internal Markdown links/anchors",async(t)=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),"tiny-doctor-v016-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ await runInit(root,{adopt:false,force:false});
+ await mkdir(path.join(root,"project_context","areas","main"),{recursive:true});
+ await mkdir(path.join(root,"src","app","alpha"),{recursive:true});
+ await mkdir(path.join(root,"src","app","beta"),{recursive:true});
+ await writeFile(path.join(root,"src","app","weather-v1.ts"),"export const ok = true;\n");
+
+ // Shared parent + two child modules producing 2 distinct >32KB match sets
+ await writeFile(path.join(root,"project_context/areas/main.md"),"# Main Area\n"+"m".repeat(14_000)+"\n");
+ await writeFile(path.join(root,"project_context/areas/main/alpha.md"),`# Alpha Module
+
+## Shared Rules
+See [Beta](./beta.md#中文-标题-rules), [HTML Anchor](./beta.md#custom-id), [Dup](./beta.md#notes-1), [Line](./beta.md#L1-L2), and [Same File](#shared-rules).
+Also ignore code links \`[fake](./missing-in-code.md#nope)\` and external [repo](../../../README.md).
+Broken file: [gone](./missing.md#x)
+Broken cross anchor: [bad](./beta.md#does-not-exist)
+Broken self anchor: [bad-self](#nonexistent-heading)
+
+\`\`\`md
+[ignored-in-fence](./also-missing.md#ignored)
+\`\`\`
+
+${"a".repeat(20_000)}
+`);
+ await writeFile(path.join(root,"project_context/areas/main/beta.md"),`# Beta Module
+
+## 中文 标题 & Rules
+<a id="custom-id"></a>
+
+### Notes
+First notes.
+
+### Notes
+Second notes.
+
+${"b".repeat(20_000)}
+`);
+ // Repo-wide topic-only doc (must NOT trigger unowned_constraint_nodes)
+ await writeFile(path.join(root,"project_context/architecture.md"),"# Repo Architecture\nCross-cutting overview.\n");
+ // Oversized 40KB archive doc with residual owns and broken links (must NOT count as oversized or broken links, MUST flag archive_with_owns)
+ await writeFile(path.join(root,"project_context/areas/main/old-archive.md"),`# Old Archive\n[dead-link](./gone-forever.md#nope)\n${"z".repeat(40_000)}\n`);
+
+ await writeFile(path.join(root,"project_context/context.toml"),`[[areas]]
+id = "main"
+root = "."
+context = "project_context/areas/main.md"
+kind = "app"
+default = false
+summary = "Cross-workspace root area"
+
+[[context]]
+path = "project_context/architecture.md"
+role = "architecture"
+read_policy = "on-demand"
+routing = "topic-only"
+summary = "System boundaries and cross-workspace map"
+
+[[context]]
+path = "project_context/areas/main/alpha.md"
+role = "subdomain"
+read_policy = "on-demand"
+summary = "Alpha module"
+owns = ["src/app/alpha/**", "src/app/weather-*", "src/deleted-dir/**"]
+
+[[context]]
+path = "project_context/areas/main/beta.md"
+role = "subdomain"
+read_policy = "on-demand"
+summary = "Beta module"
+owns = ["src/app/beta/**"]
+
+[[context]]
+path = "project_context/areas/main/old-archive.md"
+role = "archive"
+read_policy = "on-demand"
+summary = "Archived legacy module"
+owns = ["src/legacy/**"]
+`);
+
+ // validate-context stays completely green (broken Markdown links & stale owns are doctor advisories only).
+ const validation=await runValidator(root,"validate-context");
+ assert.deepEqual(validation.errors,[]);
+
+ // Sync renders topic-only cleanly and omits archive.
+ await runSync(root);
+ const agents=await readFile(path.join(root,"AGENTS.md"),"utf8");
+ assert.match(agents,/`architecture\.md` \[topic; architecture\] — System boundaries/);
+ assert.doesNotMatch(agents,/old-archive\.md/);
+
+ const report=await runDoctor(root);
+ assert.deepEqual(report.errors,[]);
+ assert.ok(report.on_demand_summary);
+ assert.equal(report.on_demand_summary.file_count,4);
+ assert.equal(report.on_demand_summary.archived_count,1);
+ assert.equal(report.on_demand_summary.topic_only_count,1);
+ assert.deepEqual(report.on_demand_summary.unowned_constraint_nodes,[]);
+ assert.deepEqual(report.on_demand_summary.oversized_files,[]);
+ assert.deepEqual(report.on_demand_summary.archive_with_owns,[{path:"project_context/areas/main/old-archive.md",patterns:["src/legacy/**"]}]);
+ // Only src/deleted-dir/** is stale (src/app/weather-* prefix src/app exists; archive src/legacy/** is excluded from stale_owns).
+ assert.deepEqual(report.on_demand_summary.stale_owns,[{path:"project_context/areas/main/alpha.md",pattern:"src/deleted-dir/**",missing_prefix:"src/deleted-dir"}]);
+ // Shared hotspot ancestor attribution catches areas/main.md across 2 hotspots.
+ assert.equal(report.on_demand_summary.oversized_match_sets.length,2);
+ assert.equal(report.on_demand_summary.shared_hotspot_ancestors[0]?.path,"project_context/areas/main.md");
+ assert.equal(report.on_demand_summary.shared_hotspot_ancestors[0]?.hotspot_count,2);
+
+ // Internal links check finds exactly the 3 real broken links/anchors and ignores code spans, fences, external links, and archive source.
+ assert.ok(report.internal_links);
+ assert.equal(report.internal_links.broken_links.length,3);
+ assert.deepEqual(report.internal_links.broken_links.map((entry)=>entry.reason),["missing_target","missing_anchor","missing_anchor"]);
+
+ const warningText=report.warnings.join("\n");
+ assert.match(warningText,/Review shared Context file\(s\) repeatedly consuming combined match-set budgets: project_context\/areas\/main\.md/);
+ assert.match(warningText,/Review archived Context that still declares owns patterns \(src\/legacy\/\*\*\)/);
+ assert.match(warningText,/Review stale owns pattern on project_context\/areas\/main\/alpha\.md: "src\/deleted-dir\/\*\*"/);
+ assert.match(warningText,/Review broken internal Context link/);
+ assert.match(warningText,/Review broken internal Context anchor/);
+
+ // Invalid topic-only + owns combination fails validate-context cleanly.
+ await writeFile(path.join(root,"project_context/context.toml"),`[[context]]
+path = "project_context/architecture.md"
+role = "architecture"
+read_policy = "on-demand"
+routing = "topic-only"
+owns = ["src/app/**"]
+summary = "Conflicting routing"
+`);
+ const conflictValidation=await runValidator(root,"validate-context");
+ assert.ok(conflictValidation.errors.some((line)=>line.includes('routing = "topic-only"') && line.includes("owns")));
 });
 
 

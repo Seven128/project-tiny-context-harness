@@ -191,12 +191,12 @@ Matched Context owners (2):
   project_context/areas/harness-package.md [default; area_root:packages/ty-context] (~467t) — Package CLI scope, schema-5 maintenance boundaries, and distribution ownership
 ```
 
-> **按体量自适应加载**：小项目（3–5 篇、`< 16 KB`）直接放默认集一轮读完（不生成内联目录）。中型项目（~10–50 篇模块文档）默认走 **2 层直达（`inline_index: "auto"`）**：`ty-context sync` 把 `context.toml` 的静态目录（路径、`owns`、1 行摘要，不含动态字节数）自动内联进 `AGENTS.md`，用少量可缓存的常驻目录开销换取开发对话少跑 1 轮查路由并显著降低漏读率；超过 `12 KB` 目录或 `20 KB` `AGENTS.md` 安全护栏（或配置 `inline_index: false`）时自动无缝退回 **3 层查询**。代码内能搜到的交给 `grep`，海量企业 Wiki 交给 RAG 互补（详见 [FAQ](docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)）。
+> **按体量自适应加载**：小项目（3–5 篇、`< 16 KB`）直接放默认集一轮读完（不生成内联目录）。中型项目（~10–50+ 篇模块文档）默认走 **2 层直达（`inline_index: "auto"`）**：`ty-context sync` 把 `context.toml` 的静态目录（路径、单层花括号折叠后的 `owns` 与 1 行摘要，不含动态字节数）自动内联进 `AGENTS.md`，用少量可缓存的常驻目录开销换取开发对话少跑 1 轮查路由并显著降低漏读率。逼近 `12 KB` 目录收益红线或 `20 KB` `AGENTS.md` 安全护栏（距 Antigravity 24 KB 截断线留 4 KB 缓冲）时，`sync` 按确定性代码逐步降级：`full` → `core`（把无 `owns` 的低频 `verification`/`deployment` 运维子手册折成 1 行带目录分组的入口，保住全部代码模块与跨仓总纲 1 跳直达）→ `compact`（保留全部路径与 `owns`，仅截断超长摘要到 72 字符）→ `outline`（逐文件 2 层放不下时，保留 ~1 KB 顶层代码前缀、文档计数与跨仓主题清单作为带路标的 3 层入口，降低裸 3 层漏查率）；只有连 `outline` 都超限（或显式设 `inline_index: false`）时才摘除内联块退回纯 3 层，当前档位在 `doctor`、同步提示与目录标题中均可直接查看。代码内能搜到的交给 `grep`，海量企业 Wiki 交给 RAG 互补（详见 [FAQ](docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)）。
 
 ### 核心特点
 
-1. **体积与路由健康度约束**：防止启动文档与按需文档静默膨胀或失联——`AGENTS.md` 托管契约压在 ~640 tokens，内联目录受 **20 KB 安全护栏**保护（离 **24 KB** 宿主截断留足余量）；`doctor`（支持 `--json` / `--strict`）同时盯住默认文档软预算（单文件 **6 KB**、默认总计 **16 KB**）、按需文档软预算（单文件 **24 KB**、超过 **45 KB** 提示单次读取截断风险、同路径多节点聚合命中 **32 KB**）、无 `owns` 悬空约束节点、全仓通配 `owns`、内联目录同步漂移以及 `AGENTS.override.md` / `GEMINI.md` 配置遮蔽；`context for` 也会在查询期标注超大命中与宽泛通配/无匹配回退路径。
-2. **能代码化就别写进文档，Context 与代码解耦**：共享常量、类型约束、构建/载荷断言优先用代码机制锁住，函数与实现细节交给 `grep`；Context 只存代码表达不了的意图、非目标、未知坑点与可删条件，原地更新不写日期流水账，也不往代码注释里双写。
+1. **体积、可读性与路由健康度约束**：防止启动文档与按需文档静默膨胀、失联或压成电报体——`AGENTS.md` 托管契约压在 ~710 tokens，内联目录自动对同前缀 `owns` 做单层花括号折叠并受 **12 KB / 20 KB 安全护栏**保护（距上限 `< 1 KB` 时提前预警）；`doctor`（支持 `--json` / `--strict`）同时盯住默认文档软预算（单文件 **6 KB**、默认总计 **16 KB**）、活跃按需文档软预算（单文件 **24 KB**、超过 **45 KB** 提示单次读取截断风险、同路径多节点聚合 **32 KB** 且给出各文件字节与共享父文档拆解）、无 `owns` 悬空约束节点（支持对全仓横切文档显式标 `routing = "topic-only"`）、全仓通配或失效的静态 `owns` 路径、`archive` 归档隔离（拦截残留 `owns`）、`project_context/**` 内部链接与 `#anchor` 断链、内联目录漂移以及 `AGENTS.override.md` / `GEMINI.md` 配置遮蔽；`context for` 也会在查询期标注超大命中与宽泛通配/无匹配回退路径。
+2. **能代码化就别写进文档，行文面向零上下文且与代码解耦**：共享常量、类型约束、构建/载荷断言优先用代码机制锁住，函数与实现细节交给 `grep`；Context 只存代码表达不了的意图、非目标、未知坑点与可删条件，用完整自包含自然句写清条件与例外（超预算时先删旧史或按 `owns` 拆分，严禁压成缩写电报体），原地更新不写日期流水账，也不往代码注释里双写。
 3. **自适应 2 层 → 3 层渐进式读取**：95% 以上的模块正文始终按需读取（改 A 模块不加载 B~Z 模块），中型项目享 1 跳直达，超大型项目自动降级 3 层，零迁移成本。
 4. **轻量**：默认只有 4 个纯文本 Git 文件，不需要向量库、后台进程或 LLM 调用，CLI 本身也可选；不绑定特定编辑器或 AI 工具，跨 Claude Code、Codex、Cursor、Antigravity 直接复用。
 
@@ -238,7 +238,7 @@ Matched Context owners (2):
 
 <br />
 
-当前源码版本 **0.15.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
+当前源码版本 **0.16.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
 
 ### 安全文件维护与同步
 

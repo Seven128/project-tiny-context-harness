@@ -8,6 +8,7 @@ export function renderContextInspectText(result: ContextInspectResult): string {
     `default=${result.default_footprint.selected}${result.default_footprint.reasons.length > 0 ? ` reasons=${result.default_footprint.reasons.join(",")}` : ""}`,
     `summary=${result.summary ?? "none"}`,
     `owns=${result.owns.length > 0 ? result.owns.join(", ") : "none"}`,
+    ...(result.routing ? [`routing=${result.routing}`] : []),
     `read_when=${result.read_when ?? "none"}`,
     `triggers=${result.triggers.length > 0 ? result.triggers.join(", ") : "none"}`,
     `default_children=${result.default_children.length > 0 ? result.default_children.join(", ") : "none"}`,

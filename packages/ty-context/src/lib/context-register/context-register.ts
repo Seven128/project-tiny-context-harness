@@ -121,6 +121,7 @@ export async function planContextRegistration(
     read_policy: normalized.read_policy,
     summary: normalized.summary,
     owns: normalized.owns,
+    routing: normalized.routing,
     read_when: normalized.read_when,
     triggers: normalized.triggers,
     default_children: normalized.default_children,

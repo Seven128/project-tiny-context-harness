@@ -4,7 +4,10 @@ import {
   inspectContextNodeAdvisories,
 } from "../context-catalog/catalog-health.js";
 import type { ContextCatalog } from "../context-catalog/catalog-types.js";
-import type { ContextRole } from "../context-catalog/catalog-portable-contract.js";
+import {
+  normalizeContextRoutingMode,
+  type ContextRole,
+} from "../context-catalog/catalog-portable-contract.js";
 import { DEFAULT_CONTEXT_FILE_SOFT_BUDGET_BYTES } from "../context-default-footprint.js";
 import type { ContextMarkdownCatalogAnalysis } from "../context-markdown/context-markdown-types.js";
 import type { ContextInspectResult } from "./context-inspect-types.js";
@@ -37,11 +40,15 @@ export function projectContextInspection(input: {
   const source = coreRole !== undefined ? "core" : (registered?.source ?? null);
   const role = coreRole ?? registered?.role ?? null;
   const owns = [...(registered?.context?.owns ?? [])];
+  const routing = registered?.context?.routing
+    ? (normalizeContextRoutingMode(registered.context.routing) ?? null)
+    : null;
   const selectedInDefault = reasons.length > 0;
   const advisories = inspectContextNodeAdvisories({
     path: input.context_path,
     source: registered || coreRole !== undefined ? source : "unregistered",
     role,
+    routing,
     selected_in_default: selectedInDefault,
     owns,
     bytes: fileAnalysis.bytes,
@@ -57,6 +64,7 @@ export function projectContextInspection(input: {
     read_policy: registered?.read_policy ?? null,
     summary: registered?.area?.summary ?? registered?.context?.summary ?? null,
     owns,
+    routing,
     read_when: registered?.context?.read_when ?? null,
     triggers: [...(registered?.context?.triggers ?? [])],
     default_children: [...(registered?.context?.default_children ?? [])],

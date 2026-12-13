@@ -8,6 +8,7 @@ interface RegisterOptions {
   read_policy?: string;
   summary?: string;
   owns: string[];
+  routing?: string;
   read_when?: string;
   triggers: string[];
   default_children: string[];
@@ -36,6 +37,7 @@ export async function contextRegister(args: string[]): Promise<void> {
       read_policy: options.read_policy,
       summary: options.summary,
       owns: options.owns,
+      routing: options.routing,
       read_when: options.read_when,
       triggers: options.triggers,
       default_children: options.default_children,
@@ -87,6 +89,10 @@ function parseRegisterArgs(args: string[]): RegisterOptions {
     else if (argument === "--owns")
       index = readValue(args, index, argument, (value) => {
         options.owns.push(value);
+      });
+    else if (argument === "--routing")
+      index = readValue(args, index, argument, (value) => {
+        options.routing = singleValue(options.routing, value, argument);
       });
     else if (argument === "--read-when")
       index = readValue(args, index, argument, (value) => {
@@ -150,8 +156,8 @@ function singleValue(
 function contextRegisterHelp(): string {
   return `ty-context context register --path <project_context/file.md> --role <role>
   [--read-policy default|on-demand] [--summary <text>] [--owns <path-or-glob>]...
-  [--read-when <text>] [--trigger <literal>]... [--default-child <context-path>]...
-  [--apply] [--format text|json]
+  [--routing path|topic-only] [--read-when <text>] [--trigger <literal>]...
+  [--default-child <context-path>]... [--apply] [--format text|json]
 
 Dry-run is the default. Registration requires an existing unregistered,
 recoverable Context file and a valid staged Catalog. --apply commits through

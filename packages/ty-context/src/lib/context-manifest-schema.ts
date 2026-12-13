@@ -25,6 +25,7 @@ export interface ContextNodeEntry {
   role: string;
   summary?: string;
   owns?: string[];
+  routing?: string;
   read_when?: string;
   read_policy?: string;
   triggers: string[];
@@ -103,6 +104,7 @@ export function parseContextManifest(
     const role = requiredString(value, "role", location, errors);
     const summary = optionalString(value, "summary", location, errors);
     const owns = optionalStringArray(value, "owns", location, errors);
+    const routing = optionalString(value, "routing", location, errors);
     const readWhen = optionalString(value, "read_when", location, errors);
     const readPolicy = optionalString(value, "read_policy", location, errors);
     const triggers = optionalStringArray(value, "triggers", location, errors);
@@ -119,6 +121,7 @@ export function parseContextManifest(
         role,
         summary,
         owns,
+        routing,
         read_when: readWhen,
         read_policy: readPolicy,
         triggers,

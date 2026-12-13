@@ -14,12 +14,15 @@ export type ContextRole =
   | "implementation-index"
   | "decision-rationale";
 
+export type ContextRoutingMode = "path" | "topic-only";
+
 interface ContextRulesFile {
   context_schema_version: number;
   roles: string[];
   role_aliases: Record<string, string>;
   read_policies: string[];
   legacy_read_policies: string[];
+  routing_modes: string[];
   top_level_fields: string[];
   area_fields: string[];
   context_fields: string[];
@@ -38,6 +41,7 @@ export const CONTEXT_READ_POLICIES = Object.freeze([...rules.read_policies]);
 export const CONTEXT_LEGACY_READ_POLICIES = Object.freeze([
   ...rules.legacy_read_policies,
 ]);
+export const CONTEXT_ROUTING_MODES = Object.freeze([...rules.routing_modes]);
 export const CONTEXT_TOP_LEVEL_FIELDS = new Set(rules.top_level_fields);
 export const CONTEXT_AREA_FIELDS = new Set(rules.area_fields);
 export const CONTEXT_NODE_FIELDS = new Set(rules.context_fields);
@@ -45,6 +49,7 @@ export const CONTEXT_READ_POLICY_SET = new Set(CONTEXT_READ_POLICIES);
 export const CONTEXT_LEGACY_READ_POLICY_SET = new Set(
   CONTEXT_LEGACY_READ_POLICIES,
 );
+export const CONTEXT_ROUTING_MODE_SET = new Set(CONTEXT_ROUTING_MODES);
 
 export function normalizeContextRole(value: string): ContextRole | undefined {
   const normalized = value.trim().toLowerCase();
@@ -56,6 +61,15 @@ export function isContextReadPolicy(value: string): boolean {
   return CONTEXT_READ_POLICY_SET.has(value);
 }
 
+export function normalizeContextRoutingMode(
+  value: string,
+): ContextRoutingMode | undefined {
+  const normalized = value.trim().toLowerCase();
+  return CONTEXT_ROUTING_MODE_SET.has(normalized)
+    ? (normalized as ContextRoutingMode)
+    : undefined;
+}
+
 function validateRules(value: unknown): ContextRulesFile {
   if (!isRecord(value)) {
     throw new Error("context_rules_invalid:root");
@@ -64,6 +78,7 @@ function validateRules(value: unknown): ContextRulesFile {
     "roles",
     "read_policies",
     "legacy_read_policies",
+    "routing_modes",
     "top_level_fields",
     "area_fields",
     "context_fields",

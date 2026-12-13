@@ -10,10 +10,15 @@ import {
   resolveContextForTargets,
 } from "./context-catalog/catalog-index.js";
 import {
+  findStaleOwnsPatterns,
   SINGLE_READ_WINDOW_WARNING_BYTES,
   summarizeOnDemandCatalogHealth,
   type DoctorOnDemandSummary,
 } from "./context-catalog/catalog-health.js";
+import {
+  inspectInternalContextLinks,
+  type DoctorInternalLinksSummary,
+} from "./context-markdown/context-markdown-links.js";
 import type { ContextCatalog } from "./context-catalog/catalog-types.js";
 import {
   inspectAgentsInlineIndex,
@@ -28,6 +33,7 @@ import {
 import { MANAGED_BLOCK_START, MANAGED_BLOCK_END } from "./managed-file.js";
 
 export type { DoctorOnDemandSummary } from "./context-catalog/catalog-health.js";
+export type { DoctorInternalLinksSummary } from "./context-markdown/context-markdown-links.js";
 export type { AgentsInlineIndexInspection as DoctorInlineIndexStatus } from "./sync-engine.js";
 
 export interface DoctorDefaultFootprintSummary {
@@ -42,6 +48,7 @@ export interface DoctorReport {
   errors: string[];
   default_footprint?: DoctorDefaultFootprintSummary;
   on_demand_summary?: DoctorOnDemandSummary;
+  internal_links?: DoctorInternalLinksSummary;
   inline_index?: AgentsInlineIndexInspection;
 }
 
@@ -124,6 +131,8 @@ export async function runDoctor(
           context_match_soft_budget_bytes: contextMatchSoftBudget,
         },
       );
+      const staleOwns = await findStaleOwnsPatterns(repository, index.entries);
+      onDemand.stale_owns = staleOwns;
       report.on_demand_summary = onDemand;
       const largestNote = onDemand.largest_file
         ? `; largest: ${onDemand.largest_file.path} (${onDemand.largest_file.bytes} bytes, ~${onDemand.largest_file.est_tokens} est. tokens)`
@@ -132,8 +141,16 @@ export async function runDoctor(
         onDemand.unowned_operational_count > 0
           ? `; verification/deployment nodes without owns: ${onDemand.unowned_operational_count}`
           : "";
+      const topicNote =
+        onDemand.topic_only_count > 0
+          ? `; topic-only nodes: ${onDemand.topic_only_count}`
+          : "";
+      const archiveNote =
+        onDemand.archived_count > 0
+          ? `; archived: ${onDemand.archived_count}`
+          : "";
       report.info.push(
-        `On-demand files: ${onDemand.file_count}; bytes: ${onDemand.total_bytes} (~${onDemand.total_est_tokens} est. tokens)${largestNote}${operationalNote}`,
+        `On-demand files: ${onDemand.file_count}; bytes: ${onDemand.total_bytes} (~${onDemand.total_est_tokens} est. tokens)${largestNote}${operationalNote}${topicNote}${archiveNote}`,
       );
       for (const file of onDemand.oversized_files) {
         const label = file.unregistered
@@ -141,30 +158,78 @@ export async function runDoctor(
           : "on-demand Context";
         if (file.exceeds_single_read_window) {
           report.warnings.push(
-            `Review oversized ${label} (exceeds typical single-read window of ${SINGLE_READ_WINDOW_WARNING_BYTES} bytes; prune history in place or split by owns): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
+            `Review oversized ${label} (exceeds typical single-read window of ${SINGLE_READ_WINDOW_WARNING_BYTES} bytes; prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
           );
         } else {
           report.warnings.push(
-            `Review oversized ${label} when useful (prune history in place or split by owns): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
+            `Review oversized ${label} when useful (prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
           );
         }
       }
       for (const set of onDemand.oversized_match_sets) {
         const extra =
           set.pattern_count > 1 ? ` (+${set.pattern_count - 1} patterns)` : "";
+        const breakdown = set.matched_files
+          .map((item) => `${item.path} (${item.bytes} B)`)
+          .join(", ");
         report.warnings.push(
-          `Review combined Context size matched by ${set.representative_pattern}${extra}: ${set.total_bytes} bytes (~${set.total_est_tokens} est. tokens across ${set.matched_paths.length} files > ${contextMatchSoftBudget} byte soft budget): ${set.matched_paths.join(", ")}`,
+          `Review combined Context size matched by ${set.representative_pattern}${extra}: ${set.total_bytes} bytes (~${set.total_est_tokens} est. tokens across ${set.matched_paths.length} files > ${contextMatchSoftBudget} byte soft budget): ${breakdown}`,
+        );
+      }
+      if (onDemand.shared_hotspot_ancestors.length > 0) {
+        const ancestors = onDemand.shared_hotspot_ancestors
+          .map(
+            (item) =>
+              `${item.path} (${item.bytes} B across ${item.hotspot_count} hotspots)`,
+          )
+          .join(", ");
+        report.warnings.push(
+          `Review shared Context file(s) repeatedly consuming combined match-set budgets: ${ancestors}; keep shared parent/area prose compact or narrow broad owns.`,
         );
       }
       for (const node of onDemand.unowned_constraint_nodes) {
         report.warnings.push(
-          `Review on-demand ${node.role} Context with no owns patterns (routine path-based context for lookups will skip it; bind owns or fold into the owning module Context): ${node.path}`,
+          `Review on-demand ${node.role} Context with no owns patterns (routine path-based context for lookups will skip it; bind owns, set routing = "topic-only" if repo-wide, or fold into the owning module Context): ${node.path}`,
         );
       }
       for (const entry of onDemand.catch_all_owns) {
         report.warnings.push(
           `Review catch-all owns pattern on on-demand Context (${entry.patterns.join(", ")}); narrow owns to owned code paths or promote to default Context if always needed: ${entry.path}`,
         );
+      }
+      for (const entry of onDemand.archive_with_owns) {
+        report.warnings.push(
+          `Review archived Context that still declares owns patterns (${entry.patterns.join(", ")}); remove owns so archived notes stay isolated from active routing: ${entry.path}`,
+        );
+      }
+      for (const stale of onDemand.stale_owns) {
+        report.warnings.push(
+          `Review stale owns pattern on ${stale.path}: "${stale.pattern}" (path "${stale.missing_prefix}" does not exist in repository)`,
+        );
+      }
+
+      const internalLinks = await inspectInternalContextLinks(catalog);
+      report.internal_links = internalLinks;
+      if (internalLinks.checked_links > 0) {
+        report.info.push(
+          `Internal Context links: ${internalLinks.checked_links} checked across ${internalLinks.checked_files} files (${internalLinks.broken_links.length} broken)`,
+        );
+      }
+      for (const broken of internalLinks.broken_links) {
+        const location = `${broken.source_path}:${broken.line}:${broken.column}`;
+        if (broken.reason === "missing_target") {
+          report.warnings.push(
+            `Review broken internal Context link at ${location}: "${broken.destination}" (target ${broken.target_path} does not exist)`,
+          );
+        } else if (broken.reason === "missing_anchor") {
+          report.warnings.push(
+            `Review broken internal Context anchor at ${location}: "${broken.destination}" (anchor "#${broken.fragment}" not found in ${broken.target_path})`,
+          );
+        } else {
+          report.warnings.push(
+            `Review malformed internal Context link at ${location}: "${broken.destination}"`,
+          );
+        }
       }
     }
   } catch (error) {
@@ -195,8 +260,13 @@ export async function runDoctor(
           report.inline_index = inline;
           report.warnings.push(...inline.warnings);
           if (inline.state === "active") {
+            const tierNote = inline.tier ? `tier=${inline.tier}; ` : "";
+            const deferredNote =
+              (inline.deferred_operational_count ?? 0) > 0
+                ? `${inline.deferred_operational_count} unowned verification/deployment runbooks deferred to context.toml; `
+                : "";
             report.info.push(
-              `Inline Context map in AGENTS.md: active (${inline.block_bytes} bytes, ~${estimateTokens(inline.block_bytes)} est. tokens; total AGENTS.md ${inline.agents_bytes} / 24,000 byte host cap)`,
+              `Inline Context map in AGENTS.md: active (${tierNote}${deferredNote}${inline.block_bytes} bytes, ~${estimateTokens(inline.block_bytes)} est. tokens; total AGENTS.md ${inline.agents_bytes} / 24,000 byte host cap)`,
             );
           } else if (inline.state === "auto_disabled_cap") {
             report.info.push(

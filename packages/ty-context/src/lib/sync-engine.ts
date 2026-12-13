@@ -4,9 +4,11 @@ import { CONTEXT_MANIFEST_PATH } from "./context-manifest.js";
 import { loadContextCatalog } from "./context-catalog/catalog-load.js";
 import { buildContextIndex } from "./context-catalog/catalog-index.js";
 import {
-  buildInlineIndexBlock,
+  buildInlineIndexBlockWithStats,
+  INLINE_INDEX_HEADROOM_WARNING_BYTES,
   INLINE_INDEX_MAX_AGENTS_BYTES,
   INLINE_INDEX_MAX_BLOCK_BYTES,
+  type InlineIndexTier,
 } from "./context-catalog/catalog-inline-index.js";
 import type { ContextCatalog } from "./context-catalog/catalog-types.js";
 import {
@@ -46,8 +48,12 @@ export interface AgentsInlineIndexInspection {
     | "disabled"
     | "no_on_demand"
     | "invalid_markers";
+  tier?: InlineIndexTier;
+  deferred_operational_count?: number;
   block_bytes: number;
   agents_bytes: number;
+  block_headroom_bytes?: number;
+  agents_headroom_bytes?: number;
   detail?: string;
   warnings: string[];
 }
@@ -256,9 +262,17 @@ export function inspectAgentsInlineIndex(input: {
     };
   }
 
+  const eol = detectPreferredLineEnding(agentsContent, [
+    managedFound,
+    indexFound,
+  ]);
   const index = buildContextIndex(catalog);
-  const expectedLf = buildInlineIndexBlock(index, "\n");
-  if (expectedLf === null) {
+  const selected = selectInlineIndexTier({
+    index,
+    agentsContent,
+    eol,
+  });
+  if (selected.status === "no_on_demand") {
     return {
       mode,
       state: "no_on_demand",
@@ -273,20 +287,8 @@ export function inspectAgentsInlineIndex(input: {
     };
   }
 
-  const eol = detectPreferredLineEnding(agentsContent, [
-    managedFound,
-    indexFound,
-  ]);
-  const expectedEol = buildInlineIndexBlock(index, eol)!;
-  const candidate = upsertInlineIndexBlock(agentsContent, expectedEol, eol);
-  const expectedBytes = Buffer.byteLength(expectedEol, "utf8");
-  const candidateBytes = Buffer.byteLength(candidate, "utf8");
-
-  if (
-    expectedBytes > INLINE_INDEX_MAX_BLOCK_BYTES ||
-    candidateBytes > INLINE_INDEX_MAX_AGENTS_BYTES
-  ) {
-    const detail = `map ${expectedBytes} B, total AGENTS.md would be ${candidateBytes} B (caps: ${INLINE_INDEX_MAX_BLOCK_BYTES} B map / ${INLINE_INDEX_MAX_AGENTS_BYTES} B AGENTS.md)`;
+  if (selected.status === "cap_exceeded") {
+    const detail = `outline map ${selected.block_bytes} B, total AGENTS.md would be ${selected.agents_bytes} B (caps: ${INLINE_INDEX_MAX_BLOCK_BYTES} B map / ${INLINE_INDEX_MAX_AGENTS_BYTES} B AGENTS.md)`;
     return {
       mode,
       state: "auto_disabled_cap",
@@ -296,7 +298,7 @@ export function inspectAgentsInlineIndex(input: {
       warnings:
         indexFound.status === "found"
           ? [
-              `AGENTS.md still contains an inline Context map that exceeds safety caps (${detail}); run ty-context sync to fall back to 3-layer lookup.`,
+              `AGENTS.md still contains an inline Context map that exceeds safety caps even after outline tier (${detail}); run ty-context sync to fall back to pure 3-layer lookup.`,
             ]
           : [],
     };
@@ -306,6 +308,8 @@ export function inspectAgentsInlineIndex(input: {
     return {
       mode,
       state: "missing",
+      tier: selected.tier,
+      deferred_operational_count: selected.deferred_operational_count,
       block_bytes: 0,
       agents_bytes: agentsBytes,
       warnings: [
@@ -320,10 +324,12 @@ export function inspectAgentsInlineIndex(input: {
       indexFound.endIndex + indexFound.markers.end.length,
     )
     .replace(/\r\n/gu, "\n");
-  if (existingNormalized !== expectedLf) {
+  if (existingNormalized !== selected.block_lf) {
     return {
       mode,
       state: "stale",
+      tier: selected.tier,
+      deferred_operational_count: selected.deferred_operational_count,
       block_bytes: currentBlockBytes,
       agents_bytes: agentsBytes,
       warnings: [
@@ -332,12 +338,38 @@ export function inspectAgentsInlineIndex(input: {
     };
   }
 
+  const blockHeadroom = INLINE_INDEX_MAX_BLOCK_BYTES - currentBlockBytes;
+  const agentsHeadroom = INLINE_INDEX_MAX_AGENTS_BYTES - agentsBytes;
+  const headroomWarnings: string[] = [];
+  if (
+    blockHeadroom < INLINE_INDEX_HEADROOM_WARNING_BYTES ||
+    agentsHeadroom < INLINE_INDEX_HEADROOM_WARNING_BYTES
+  ) {
+    const smallestCandidate =
+      selected.tier !== "outline"
+        ? buildInlineIndexBlockWithStats(index, eol, "outline")
+        : null;
+    const hasSmallerTier =
+      smallestCandidate !== null &&
+      Buffer.byteLength(smallestCandidate.block, "utf8") < currentBlockBytes;
+    const nextAction = hasSmallerTier
+      ? "further growth will step down to a more compact tier (core/compact/outline) before falling back to pure 3-layer lookup"
+      : "trim verbose summaries/user prose or prepare for automatic pure 3-layer fallback";
+    headroomWarnings.push(
+      `AGENTS.md inline Context map (tier=${selected.tier}) is nearing its safety cap (map ${currentBlockBytes}/${INLINE_INDEX_MAX_BLOCK_BYTES} B, ${blockHeadroom} B left; AGENTS.md ${agentsBytes}/${INLINE_INDEX_MAX_AGENTS_BYTES} B, ${agentsHeadroom} B left); ${nextAction}.`,
+    );
+  }
+
   return {
     mode,
     state: "active",
+    tier: selected.tier,
+    deferred_operational_count: selected.deferred_operational_count,
     block_bytes: currentBlockBytes,
     agents_bytes: agentsBytes,
-    warnings: [],
+    block_headroom_bytes: blockHeadroom,
+    agents_headroom_bytes: agentsHeadroom,
+    warnings: headroomWarnings,
   };
 }
 
@@ -392,30 +424,115 @@ async function applyInlineIndexToAgents(input: {
   }
 
   const index = buildContextIndex(catalog);
-  const indexBlock = buildInlineIndexBlock(index, eol);
-  if (indexBlock === null) {
+  const selected = selectInlineIndexTier({
+    index,
+    agentsContent,
+    eol,
+  });
+  if (selected.status === "no_on_demand") {
     return {
       content: removeInlineIndexBlock(agentsContent, eol),
       notices: [],
     };
   }
 
-  const withIndex = upsertInlineIndexBlock(agentsContent, indexBlock, eol);
-  const blockBytes = Buffer.byteLength(indexBlock, "utf8");
-  const totalBytes = Buffer.byteLength(withIndex, "utf8");
-  if (
-    blockBytes > INLINE_INDEX_MAX_BLOCK_BYTES ||
-    totalBytes > INLINE_INDEX_MAX_AGENTS_BYTES
-  ) {
+  if (selected.status === "cap_exceeded") {
     return {
       content: removeInlineIndexBlock(agentsContent, eol),
       notices: [
-        `Inline Context map omitted (${blockBytes} B map; total AGENTS.md would be ${totalBytes} B, exceeding ${INLINE_INDEX_MAX_BLOCK_BYTES} B map / ${INLINE_INDEX_MAX_AGENTS_BYTES} B AGENTS.md safety cap). Falling back to 3-layer context.toml / context for lookup.`,
+        `Inline Context map omitted (${selected.block_bytes} B outline map; total AGENTS.md would be ${selected.agents_bytes} B, exceeding ${INLINE_INDEX_MAX_BLOCK_BYTES} B map / ${INLINE_INDEX_MAX_AGENTS_BYTES} B AGENTS.md safety cap even after core/compact/outline tier degradation). Falling back to 3-layer context.toml / context for lookup.`,
       ],
     };
   }
 
-  return { content: withIndex, notices: [] };
+  const notices: string[] = [];
+  if (selected.tier !== "full") {
+    const deferredDetail =
+      selected.deferred_operational_count > 0
+        ? `; ${selected.deferred_operational_count} unowned verification/deployment runbooks deferred to context.toml`
+        : "";
+    const tierGoal =
+      selected.tier === "outline"
+        ? "preserving coarse directory signposts for 3-layer lookup"
+        : "keeping owns-anchored and cross-cutting owners in 2-layer lookup";
+    notices.push(
+      `Inline Context map stepped down to ${selected.tier} tier (${selected.block_bytes} B map, ${selected.agents_bytes} B total AGENTS.md${deferredDetail}) to stay within the ${INLINE_INDEX_MAX_BLOCK_BYTES} B map / ${INLINE_INDEX_MAX_AGENTS_BYTES} B AGENTS.md caps while ${tierGoal}.`,
+    );
+  }
+
+  return { content: selected.candidate, notices };
+}
+
+type InlineIndexTierSelection =
+  | { status: "no_on_demand" }
+  | {
+      status: "fit";
+      tier: InlineIndexTier;
+      block: string;
+      block_lf: string;
+      candidate: string;
+      block_bytes: number;
+      agents_bytes: number;
+      deferred_operational_count: number;
+    }
+  | {
+      status: "cap_exceeded";
+      block_bytes: number;
+      agents_bytes: number;
+    };
+
+function selectInlineIndexTier(input: {
+  index: ReturnType<typeof buildContextIndex>;
+  agentsContent: string;
+  eol: "\r\n" | "\n";
+}): InlineIndexTierSelection {
+  const tiers: InlineIndexTier[] = ["full", "core", "compact", "outline"];
+  let lastBlockBytes = 0;
+  let lastAgentsBytes = 0;
+  let previousBlockLf: string | null = null;
+
+  for (const tier of tiers) {
+    const rendered = buildInlineIndexBlockWithStats(
+      input.index,
+      input.eol,
+      tier,
+    );
+    if (rendered === null) return { status: "no_on_demand" };
+    if (tier !== "full" && rendered.block_lf === previousBlockLf) {
+      continue;
+    }
+    previousBlockLf = rendered.block_lf;
+    const candidate = upsertInlineIndexBlock(
+      input.agentsContent,
+      rendered.block,
+      input.eol,
+    );
+    const blockBytes = Buffer.byteLength(rendered.block, "utf8");
+    const agentsBytes = Buffer.byteLength(candidate, "utf8");
+    lastBlockBytes = blockBytes;
+    lastAgentsBytes = agentsBytes;
+    if (
+      blockBytes <= INLINE_INDEX_MAX_BLOCK_BYTES &&
+      agentsBytes <= INLINE_INDEX_MAX_AGENTS_BYTES
+    ) {
+      return {
+        status: "fit",
+        tier,
+        block: rendered.block,
+        block_lf: rendered.block_lf,
+        candidate,
+        block_bytes: blockBytes,
+        agents_bytes: agentsBytes,
+        deferred_operational_count: rendered.deferred_operational_count,
+      };
+    }
+  }
+
+  return {
+    status: "cap_exceeded",
+    block_bytes: lastBlockBytes,
+    agents_bytes: lastAgentsBytes,
+  };
 }
 
 function upsertInlineIndexBlock(

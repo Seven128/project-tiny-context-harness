@@ -3,6 +3,18 @@
 All notable changes to **Tiny Context** (`project-tiny-context-harness`) are documented here.
 For full release artifacts and tags, see [GitHub Releases](https://github.com/Seven128/project-tiny-context-harness/releases).
 
+## [0.16.0] - 2026-12-14
+
+### Added
+- **Authoring readability & anti-shorthand guidance**: refined `AGENTS_CORE.md` (~2.8 KB) and `doctor` / `context inspect` / `context for` oversized-file advisories so agents write clear, self-contained prose for zero-context fresh sessions—locating and replacing/deleting superseded statements in place, and pruning stale history, moving mechanical invariants to code, or splitting by `owns` under budget pressure rather than compressing into cryptic telegraph shorthand.
+- **Explicit `routing = "topic-only"` for repo-wide cross-cutting docs**: added optional `routing = "path" | "topic-only"` to `[[context]]` in `project_context/context.toml` (and `ty-context context register --routing`), validated against conflicting `owns`, rendered as `[topic; <role>]` in the inline Context Map, and counted cleanly in `doctor` without false-positive `unowned_constraint_nodes` noise.
+- **Inline Context Map `owns` folding, 4-tier degradation (`full` → `core` → `compact` → `outline` → pure 3-layer), & headroom warning**: `ty-context sync` now deterministically folds shared directory prefixes and trailing `/**` wildcards into single-level brace globs (never nested braces, guaranteed strictly shorter) in `AGENTS.md`. When a growing repository exceeds the `12 KB` map or `20 KB` total `AGENTS.md` safety caps, `sync` steps down gracefully across four observable tiers before removing the inline block: `core` defers low-frequency unowned `verification`/`deployment` runbooks behind one folder-grouped pointer line to `context.toml` (accepting lower passive update visibility on those operational docs to keep all `owns`-anchored code modules and cross-cutting owners 1-hop), `compact` additionally truncates verbose inline summaries to 72 characters without truncating paths or `owns`, `outline` preserves a compact (~1 KB) coarse signpost of defaults, areas, top-level owned code prefixes with doc counts, cross-cutting topic paths, and deferred operational folders so 3-layer lookup still has turn-1 discoverability, and only if even `outline` exceeds the caps does `sync` fall back to pure 3-layer mode. The active tier is recorded in `doctor` (`--json` and text), `sync` notices, and the Context Map heading when stepped down, alongside `< 1 KB` cap headroom warnings.
+- **Advisory intra-`project_context/**` Markdown link & `#anchor` checks in `doctor`**: scans active registered/core Context docs via `mdast` (skipping code spans, fenced blocks, external URLs, links outside `project_context/**`, and `archive` sources) to catch broken relative links and missing GFM/CJK/HTML `#anchor` fragments after splitting files, without altering `validate-context` hard errors.
+- **Match-set per-file/shared-ancestor attribution & stale static `owns` checks in `doctor`**: `oversized_match_sets` now reports per-file byte sizes and calls out shared parent/area docs repeatedly consuming budget across multiple hotspots (`shared_hotspot_ancestors`), and `stale_owns` warns when an active `owns` static path prefix no longer exists on disk.
+
+### Fixed
+- **Complete `role = "archive"` isolation**: excluded `archive` entries from active `doctor` `on_demand_summary` counts/totals/largest/oversized checks, health probes, and routine `context for` path/query routing (preserving direct path targeting), while adding an explicit `archive_with_owns` advisory when an archived node still declares `owns`.
+
 ## [0.15.0] - 2026-12-13
 
 ### Added

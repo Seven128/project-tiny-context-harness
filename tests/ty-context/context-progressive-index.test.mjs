@@ -209,6 +209,76 @@ test("context register and context inspect preserve summary and owns losslessly"
   });
   assert.equal(inspected.summary, "Settlement reconciliation contract");
   assert.deepEqual(inspected.owns, ["src/payments/reconcile/**"]);
+  assert.equal(inspected.routing, null);
+
+  // Registering with routing = "topic-only" works cleanly and suppresses unowned advisory.
+  const topicTarget = "project_context/areas/payments/overview.md";
+  await writeFile(path.join(root, topicTarget), "# Overview\nCross-cutting summary.\n");
+  const topicApplied = await registerContext({
+    project_root: root,
+    context_path: topicTarget,
+    role: "architecture",
+    read_policy: "on-demand",
+    routing: "topic-only",
+    summary: "Cross-cutting payment architecture overview",
+    apply: true,
+  });
+  assert.equal(topicApplied.applied, true);
+  assert.match(topicApplied.manifest.diff, /\+routing = "topic-only"/);
+  const topicInspected = await inspectContext({
+    project_root: root,
+    context_path: topicTarget,
+  });
+  assert.equal(topicInspected.routing, "topic-only");
+  assert.equal(
+    topicInspected.advisories.some((a) => a.code === "unowned_on_demand_node"),
+    false,
+  );
+  await assert.rejects(
+    registerContext({
+      project_root: root,
+      context_path: "project_context/areas/payments/conflict.md",
+      role: "architecture",
+      routing: "topic-only",
+      owns: ["src/payments/**"],
+    }),
+    /cannot combine --routing topic-only with --owns/,
+  );
+
+  // Archived Context is skipped by path/query lookup, while direct path targeting still resolves it.
+  const archiveTarget = "project_context/areas/payments/legacy.md";
+  await writeFile(path.join(root, archiveTarget), "# Legacy\nOld paused rules.\n");
+  await registerContext({
+    project_root: root,
+    context_path: archiveTarget,
+    role: "archive",
+    read_policy: "on-demand",
+    owns: ["src/legacy/**"],
+    summary: "Legacy paused payment engine",
+    apply: true,
+  });
+  const catalogWithArchive = await loadContextCatalog(root);
+  const byLegacyPath = resolveContextForTargets(catalogWithArchive, {
+    targets: ["src/legacy/old.ts"],
+  });
+  assert.equal(
+    byLegacyPath.matches.some((m) => m.entry.path === archiveTarget),
+    false,
+  );
+  const byLegacyQuery = resolveContextForTargets(catalogWithArchive, {
+    queries: ["paused payment"],
+  });
+  assert.equal(
+    byLegacyQuery.matches.some((m) => m.entry.path === archiveTarget),
+    false,
+  );
+  const byDirectPath = resolveContextForTargets(catalogWithArchive, {
+    targets: [archiveTarget],
+  });
+  assert.deepEqual(
+    byDirectPath.matches.map((m) => m.entry.path),
+    [archiveTarget],
+  );
 });
 
 test("source repository dogfoods L1 index and path lookup cleanly", () => {

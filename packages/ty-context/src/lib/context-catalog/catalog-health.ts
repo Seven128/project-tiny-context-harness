@@ -1,5 +1,14 @@
-import { compareUtf8Paths, normalizeContextPath } from "./catalog-paths.js";
-import type { ContextRole } from "./catalog-portable-contract.js";
+import { lstat, realpath } from "node:fs/promises";
+import path from "node:path";
+import {
+  compareUtf8Paths,
+  isPathWithin,
+  normalizeContextPath,
+} from "./catalog-paths.js";
+import type {
+  ContextRole,
+  ContextRoutingMode,
+} from "./catalog-portable-contract.js";
 
 export const DEFAULT_ON_DEMAND_FILE_SOFT_BUDGET_BYTES = 24 * 1024;
 export const DEFAULT_CONTEXT_MATCH_SOFT_BUDGET_BYTES = 32 * 1024;
@@ -24,6 +33,7 @@ export interface ContextHealthEntryLike {
   path: string;
   source: "core" | "area" | "context" | "unregistered";
   role: ContextRole | null;
+  routing?: ContextRoutingMode | null;
   default: boolean;
   area_root: string | null;
   owns: string[];
@@ -36,7 +46,8 @@ export interface ContextHealthAdvisory {
     | "oversized_default_file"
     | "oversized_on_demand_file"
     | "unowned_on_demand_node"
-    | "catch_all_owns";
+    | "catch_all_owns"
+    | "archive_with_owns";
   message: string;
   bytes?: number;
   est_tokens?: number;
@@ -77,16 +88,43 @@ export interface CatchAllOwnsFinding {
   patterns: string[];
 }
 
+export interface ArchiveWithOwnsFinding {
+  path: string;
+  patterns: string[];
+}
+
+export interface StaleOwnsFinding {
+  path: string;
+  pattern: string;
+  missing_prefix: string;
+}
+
+export interface OversizedMatchSetFileBreakdown {
+  path: string;
+  bytes: number;
+  est_tokens: number;
+}
+
+export interface SharedHotspotAncestorFinding {
+  path: string;
+  bytes: number;
+  est_tokens: number;
+  hotspot_count: number;
+}
+
 export interface OversizedMatchSetFinding {
   representative_pattern: string;
   pattern_count: number;
   matched_paths: string[];
+  matched_files: OversizedMatchSetFileBreakdown[];
   total_bytes: number;
   total_est_tokens: number;
 }
 
 export interface DoctorOnDemandSummary {
   file_count: number;
+  archived_count: number;
+  topic_only_count: number;
   total_bytes: number;
   total_est_tokens: number;
   largest_file: { path: string; bytes: number; est_tokens: number } | null;
@@ -94,7 +132,10 @@ export interface DoctorOnDemandSummary {
   unowned_constraint_nodes: UnownedConstraintNodeFinding[];
   unowned_operational_count: number;
   catch_all_owns: CatchAllOwnsFinding[];
+  archive_with_owns: ArchiveWithOwnsFinding[];
+  stale_owns: StaleOwnsFinding[];
   oversized_match_sets: OversizedMatchSetFinding[];
+  shared_hotspot_ancestors: SharedHotspotAncestorFinding[];
 }
 
 export interface OnDemandHealthOptions {
@@ -141,6 +182,7 @@ export function inspectContextNodeAdvisories(input: {
   path: string;
   source: "core" | "area" | "context" | "unregistered" | null;
   role: ContextRole | null;
+  routing?: ContextRoutingMode | null;
   selected_in_default: boolean;
   owns: string[];
   bytes: number;
@@ -152,6 +194,17 @@ export function inspectContextNodeAdvisories(input: {
   const onDemandBudget =
     input.on_demand_file_soft_budget_bytes ??
     DEFAULT_ON_DEMAND_FILE_SOFT_BUDGET_BYTES;
+
+  if (input.role === "archive" && !input.selected_in_default) {
+    if (input.owns.length > 0) {
+      advisories.push({
+        code: "archive_with_owns",
+        message: `Archived Context still declares owns patterns (${input.owns.join(", ")}); remove owns so archived notes stay isolated from active routing.`,
+        patterns: [...input.owns],
+      });
+    }
+    return advisories;
+  }
 
   if (input.selected_in_default) {
     if (input.bytes > input.default_file_soft_budget_bytes) {
@@ -170,8 +223,8 @@ export function inspectContextNodeAdvisories(input: {
     advisories.push({
       code: "oversized_on_demand_file",
       message: exceedsWindow
-        ? `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget) and exceeds a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); prune history in place or split by owns.`
-        : `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget); prune history in place or split by owns.`,
+        ? `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget) and exceeds a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand.`
+        : `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget); prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand.`,
       bytes: input.bytes,
       est_tokens: estTokens,
       soft_budget_bytes: onDemandBudget,
@@ -184,13 +237,14 @@ export function inspectContextNodeAdvisories(input: {
     input.source !== "area" &&
     input.source !== "unregistered" &&
     input.source !== null &&
+    input.routing !== "topic-only" &&
     input.owns.length === 0 &&
     input.role !== null &&
     OWNERSHIP_ADVISORY_ROLES.has(input.role)
   ) {
     advisories.push({
       code: "unowned_on_demand_node",
-      message: `On-demand ${input.role} Context has no owns patterns; routine path-based context for lookups will skip it unless owns are declared or its constraints live in the owning module Context.`,
+      message: `On-demand ${input.role} Context has no owns patterns; routine path-based context for lookups will skip it unless owns are declared, routing = "topic-only" is explicitly set for a repo-wide topic doc, or its constraints live in the owning module Context.`,
     });
   }
 
@@ -228,7 +282,8 @@ export function buildContextForAdvisories(input: {
     DEFAULT_CONTEXT_MATCH_SOFT_BUDGET_BYTES;
 
   for (const match of input.matches) {
-    if (match.entry.bytes <= fileBudget) continue;
+    if (match.entry.role === "archive" || match.entry.bytes <= fileBudget)
+      continue;
     const exceedsWindow = match.entry.bytes >= SINGLE_READ_WINDOW_WARNING_BYTES;
     advisories.push({
       code: "oversized_match",
@@ -237,8 +292,8 @@ export function buildContextForAdvisories(input: {
       est_tokens: match.entry.est_tokens,
       exceeds_single_read_window: exceedsWindow,
       message: exceedsWindow
-        ? `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens), exceeding a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); read across chunks instead of skimming past constraints, and prune history in place or split by owns.`
-        : `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens > ${fileBudget} byte soft budget); read in full rather than skimming, and consider pruning history in place or splitting by owns.`,
+        ? `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens), exceeding a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); read across chunks instead of skimming past constraints, and prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand.`
+        : `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens > ${fileBudget} byte soft budget); read in full rather than skimming, and prune stale history or split by owns—keep prose self-contained rather than compressing into shorthand.`,
     });
   }
 
@@ -248,14 +303,17 @@ export function buildContextForAdvisories(input: {
       code: "oversized_match_set",
       bytes: input.total_bytes,
       est_tokens: totalTokens,
-      message: `Matched Context totals ${input.total_bytes} bytes (~${totalTokens} est. tokens across ${input.matches.length} files > ${matchBudget} byte soft budget); read oversized owners completely rather than truncating, and consider pruning or narrowing owns.`,
+      message: `Matched Context totals ${input.total_bytes} bytes (~${totalTokens} est. tokens across ${input.matches.length} files > ${matchBudget} byte soft budget); read oversized owners completely rather than truncating, and prune stale history or split/narrow owns rather than compressing into shorthand.`,
     });
   }
 
-  const allOwns = collectAllNormalizedOwns(input.entries);
+  const activeEntries = input.entries.filter(
+    (entry) => entry.role !== "archive",
+  );
+  const allOwns = collectAllNormalizedOwns(activeEntries);
   const hasSpecificRouting =
     allOwns.length > 0 ||
-    input.entries.some(
+    activeEntries.some(
       (entry) => entry.area_root !== null && entry.area_root !== ".",
     );
 
@@ -269,7 +327,7 @@ export function buildContextForAdvisories(input: {
       const matchedOwns: string[] = [];
       const matchedAreaRoots: string[] = [];
 
-      for (const entry of input.entries) {
+      for (const entry of activeEntries) {
         for (const pattern of entry.owns) {
           if (input.match_target(pattern, target)) matchedOwns.push(pattern);
         }
@@ -352,7 +410,16 @@ export function summarizeOnDemandCatalogHealth(
     DEFAULT_CONTEXT_MATCH_SOFT_BUDGET_BYTES;
 
   const registeredOnDemand = entries.filter(
-    (entry) => !entry.default && entry.source !== "unregistered",
+    (entry) =>
+      !entry.default &&
+      entry.source !== "unregistered" &&
+      entry.role !== "archive",
+  );
+  const archivedOnDemand = entries.filter(
+    (entry) =>
+      !entry.default &&
+      entry.source !== "unregistered" &&
+      entry.role === "archive",
   );
   const totalBytes = registeredOnDemand.reduce(
     (sum, entry) => sum + entry.bytes,
@@ -376,7 +443,10 @@ export function summarizeOnDemandCatalogHealth(
   }
 
   const oversizedFiles: OversizedOnDemandFileFinding[] = entries
-    .filter((entry) => !entry.default && entry.bytes > fileBudget)
+    .filter(
+      (entry) =>
+        !entry.default && entry.role !== "archive" && entry.bytes > fileBudget,
+    )
     .map((entry) => ({
       path: entry.path,
       bytes: entry.bytes,
@@ -392,10 +462,27 @@ export function summarizeOnDemandCatalogHealth(
 
   const unownedConstraintNodes: UnownedConstraintNodeFinding[] = [];
   let unownedOperationalCount = 0;
+  let topicOnlyCount = 0;
   const catchAllOwns: CatchAllOwnsFinding[] = [];
+  const archiveWithOwns: ArchiveWithOwnsFinding[] = [];
+
+  for (const entry of archivedOnDemand) {
+    if (entry.owns.length > 0) {
+      archiveWithOwns.push({
+        path: entry.path,
+        patterns: [...new Set(entry.owns)].sort(compareUtf8Paths),
+      });
+    }
+  }
 
   for (const entry of registeredOnDemand) {
-    if (entry.source !== "area" && entry.owns.length === 0 && entry.role) {
+    if (entry.routing === "topic-only") {
+      topicOnlyCount += 1;
+    } else if (
+      entry.source !== "area" &&
+      entry.owns.length === 0 &&
+      entry.role
+    ) {
       if (OWNERSHIP_ADVISORY_ROLES.has(entry.role)) {
         unownedConstraintNodes.push({ path: entry.path, role: entry.role });
       } else if (OPERATIONAL_ON_DEMAND_ROLES.has(entry.role)) {
@@ -417,13 +504,18 @@ export function summarizeOnDemandCatalogHealth(
     compareUtf8Paths(left.path, right.path),
   );
   catchAllOwns.sort((left, right) => compareUtf8Paths(left.path, right.path));
+  archiveWithOwns.sort((left, right) =>
+    compareUtf8Paths(left.path, right.path),
+  );
 
-  const probes = collectHealthProbeTargets(entries);
+  const activeEntries = entries.filter((entry) => entry.role !== "archive");
+  const probes = collectHealthProbeTargets(activeEntries);
   const byMatchedSet = new Map<
     string,
     {
       patterns: Set<string>;
       matchedPaths: string[];
+      matchedFiles: OversizedMatchSetFileBreakdown[];
       totalBytes: number;
     }
   >();
@@ -441,9 +533,20 @@ export function summarizeOnDemandCatalogHealth(
     if (existing) {
       existing.patterns.add(probe.label);
     } else {
+      const matchedFiles: OversizedMatchSetFileBreakdown[] = matches
+        .map((item) => ({
+          path: item.path,
+          bytes: item.bytes,
+          est_tokens: estimateTokens(item.bytes),
+        }))
+        .sort(
+          (left, right) =>
+            right.bytes - left.bytes || compareUtf8Paths(left.path, right.path),
+        );
       byMatchedSet.set(key, {
         patterns: new Set([probe.label]),
         matchedPaths,
+        matchedFiles,
         totalBytes: matchedTotal,
       });
     }
@@ -458,6 +561,7 @@ export function summarizeOnDemandCatalogHealth(
         representative_pattern: sortedPatterns[0],
         pattern_count: sortedPatterns.length,
         matched_paths: group.matchedPaths,
+        matched_files: group.matchedFiles,
         total_bytes: group.totalBytes,
         total_est_tokens: estimateTokens(group.totalBytes),
       };
@@ -471,8 +575,45 @@ export function summarizeOnDemandCatalogHealth(
         ),
     );
 
+  const hotspotCounts = new Map<
+    string,
+    { bytes: number; est_tokens: number; count: number }
+  >();
+  for (const set of oversizedMatchSets) {
+    for (const file of set.matched_files) {
+      const current = hotspotCounts.get(file.path);
+      if (current) {
+        current.count += 1;
+      } else {
+        hotspotCounts.set(file.path, {
+          bytes: file.bytes,
+          est_tokens: file.est_tokens,
+          count: 1,
+        });
+      }
+    }
+  }
+  const sharedHotspotAncestors: SharedHotspotAncestorFinding[] = [
+    ...hotspotCounts.entries(),
+  ]
+    .filter(([, meta]) => meta.count >= 2)
+    .map(([filePath, meta]) => ({
+      path: filePath,
+      bytes: meta.bytes,
+      est_tokens: meta.est_tokens,
+      hotspot_count: meta.count,
+    }))
+    .sort(
+      (left, right) =>
+        right.hotspot_count - left.hotspot_count ||
+        right.bytes - left.bytes ||
+        compareUtf8Paths(left.path, right.path),
+    );
+
   return {
     file_count: registeredOnDemand.length,
+    archived_count: archivedOnDemand.length,
+    topic_only_count: topicOnlyCount,
     total_bytes: totalBytes,
     total_est_tokens: estimateTokens(totalBytes),
     largest_file: largestFile,
@@ -480,8 +621,66 @@ export function summarizeOnDemandCatalogHealth(
     unowned_constraint_nodes: unownedConstraintNodes,
     unowned_operational_count: unownedOperationalCount,
     catch_all_owns: catchAllOwns,
+    archive_with_owns: archiveWithOwns,
+    stale_owns: [],
     oversized_match_sets: oversizedMatchSets,
+    shared_hotspot_ancestors: sharedHotspotAncestors,
   };
+}
+
+export async function findStaleOwnsPatterns(
+  projectRoot: string,
+  entries: readonly ContextHealthEntryLike[],
+): Promise<StaleOwnsFinding[]> {
+  const rootResolved = path.resolve(projectRoot);
+  let rootReal: string;
+  try {
+    rootReal = await realpath(rootResolved);
+  } catch {
+    return [];
+  }
+  const existenceCache = new Map<string, boolean>();
+  const prefixExists = async (prefix: string): Promise<boolean> => {
+    if (existenceCache.has(prefix)) return existenceCache.get(prefix)!;
+    const candidate = path.resolve(rootResolved, ...prefix.split("/"));
+    if (!isPathWithin(rootResolved, candidate)) {
+      existenceCache.set(prefix, false);
+      return false;
+    }
+    try {
+      await lstat(candidate);
+      const targetReal = await realpath(candidate);
+      const valid = isPathWithin(rootReal, targetReal);
+      existenceCache.set(prefix, valid);
+      return valid;
+    } catch {
+      existenceCache.set(prefix, false);
+      return false;
+    }
+  };
+
+  const findings: StaleOwnsFinding[] = [];
+  for (const entry of entries) {
+    if (entry.source === "unregistered" || entry.role === "archive") continue;
+    for (const rawPattern of entry.owns) {
+      if (!isSafeProbePattern(rawPattern) || isCatchAllOwnPattern(rawPattern))
+        continue;
+      const prefix = staticOwnDirectoryPrefix(rawPattern);
+      if (!prefix) continue;
+      if (!(await prefixExists(prefix))) {
+        findings.push({
+          path: entry.path,
+          pattern: rawPattern,
+          missing_prefix: prefix,
+        });
+      }
+    }
+  }
+  return findings.sort(
+    (left, right) =>
+      compareUtf8Paths(left.path, right.path) ||
+      compareUtf8Paths(left.pattern, right.pattern),
+  );
 }
 
 function collectHealthProbeTargets(
