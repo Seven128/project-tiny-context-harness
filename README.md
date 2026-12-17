@@ -20,8 +20,8 @@
   <a href="#what-pain-does-it-solve">Pain Points</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#everyday-commands">Commands</a> ·
-  <a href="#examples">Examples</a> ·
   <a href="#core-design-and-how-it-works">Core Design</a> ·
+  <a href="#measured-trade-offs">Benchmarks</a> ·
   <a href="#how-it-compares">Comparison</a> ·
   <a href="https://github.com/Seven128/project-tiny-context-harness/blob/main/README.zh-CN.md">Chinese (Simplified)</a>
 </p>
@@ -247,19 +247,55 @@ Because the outer contract and inline Context Map always travel with every conve
 - **Sweet spot (~10–50+ active module docs)**: bounded always-on prefix cost buys 1-hop deterministic read/write awareness across Git branches—zero DB, zero daemon, zero index drift.
 - **Too large (hundreds/thousands of enterprise wikis or open-ended fuzzy search)**: use RAG or dedicated knowledge search systems for bulk corpora, keeping Tiny Context strictly for the repository's must-not-miss invariants ([full trade-offs & FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md#doesnt-layered-discovery-add-extra-tool-calls-and-cost-more-tokens)).
 
-> Note: `validate-context` and `doctor` check structure and size budgets only—tests, CI, and human review still own code correctness, and we make no unverified speedup claims ([evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)).
+> Note: `validate-context` and `doctor` check structure and size budgets only—tests, CI, and human review still own code correctness ([full benchmark & evidence boundary](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)).
+
+---
+
+## Measured Trade-Offs
+
+Rather than claiming universal speedups, we measure both deterministic scaling and controlled cold-start sessions—including where Tiny Context is **not** better ([reproducible suite](https://github.com/Seven128/project-tiny-context-harness/tree/main/examples/context-benchmark) · [full tables](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/benchmarking.md)).
+
+### 1. Deterministic Scale & 24 KB Cap Survival (Zero LLM)
+
+Measured directly via `ty-context sync / doctor / context for` against Antigravity's 24 KB single-file rule cap:
+
+| Repo Scale | Total Context | Flat `AGENTS.md` (vs 24 KB Cap) | Tiny Context `AGENTS.md` (Auto Tier) | Single-Module Body Read | Hops |
+| --- | --- | --- | --- | --- | --- |
+| **Small** (4 default docs) | 10.4 KB | **10.8 KB** (fits; **smaller**) | 3.3 KB (`none`) | 100% | 1 |
+| **Sweet Spot** (20 docs) | 55.8 KB | 56.2 KB (**57% truncated**) | **6.5 KB** (`full`) | **13%** (7.4 KB) | 1 |
+| **Growing** (65 docs) | 180.6 KB | 181.0 KB (**87% truncated**) | **13.3 KB** (`full`) | **4%** (7.4 KB) | 1 |
+| **Large** (95 docs) | 267.8 KB | 268.2 KB (**91% truncated**) | **13.7 KB** (`compact`, 19 ops deferred) | **3%** (7.4 KB) | 1 |
+| **Very Large** (130 docs) | 371.3 KB | 371.7 KB (**94% truncated**) | **4.1 KB** (`outline`, 781 B signpost) | **2%** (7.4 KB) | 2 |
+
+### 2. Controlled Cold-Start Sessions (111 Runs, `gemini-4-neon-xhigh`, 20 Docs / 55.9 KB)
+
+Isolated `agy -p --new-project` runs with automated behavioral probes (75 hinted trials across 5 arms × 5 tasks × N=3 + 36 pure-blind trials with zero policy hints in prompts; `newIn` = non-cached input, `effIn` = `newIn + 0.1 × cache_read`):
+
+| Arm | Project-Rule Pass | Pure-Blind Read (`N=9`)<br>Tools · `newIn` (Med) · `effIn` | All 4 Read/Code (`N=12`)<br>`newIn` (Med) · `effIn` | Multi-Doc Write-Back (`N=3`)<br>Tools · Wall Time |
+| --- | --- | --- | --- | --- |
+| **`no-context`** (code only) | **0/9** | — *(0/9 on hinted)* | 53.5k (39.6k) · 75.7k | 23.3 · 107s *(code only)* |
+| **Flat `AGENTS.md`** (55.9 KB) | 9/9 | **12.6** · 30.3k (27.8k) · 53.8k | 29.3k (27.7k) · 48.6k | **23.3 · 104s** |
+| **Unindexed `docs/`** (20 files) | 9/9 | 19.1 · 33.4k (24.9k) · 54.9k | 33.1k (34.2k) · 51.1k | 30.0 · 129s *(1 timeout)* |
+| **Tiny Context Pure 3-Layer** | 9/9 | 15.9 · 25.3k (24.2k) · 44.6k | 26.4k (20.8k) · 44.4k | 39.3 · 150s |
+| **Tiny Context Default 2-Layer** | **9/9** | 14.1 · **22.2k (18.8k) · 40.1k** | **24.2k (18.6k) · 39.6k** | 37.0 · 155s |
+
+- **Read-path advantage**: at identical 100% pass rate on `gemini-4-neon-xhigh`, default 2-layer cut non-cached `newIn` by **27%–33%** (up to **35%–44%** on post-24KB modules) and tool calls by **26%–40%** vs. unindexed `docs/`, cut effective input by **18%–25%** vs. flat `AGENTS.md`, and beat pure 3-layer on every read and unowned-control task.
+- **Honest trade-offs**: flat `AGENTS.md` is smaller on tiny repos (≤ 4–5 docs) and ~2–4s faster in wall time on 20 docs (while burning 25%–36% more input tokens and breaking past 24 KB); on infrequent multi-doc policy write-backs (`t4`), Tiny Context pays **~30%–50% extra tool steps/time** to keep `context.toml` and `AGENTS.md` synced.
+- **Evidence boundary**: `xhigh` is diligent enough to manually recover truncated `AGENTS.md` tails and brute-force scan 20 unindexed docs to pass 9/9; results apply to this model/host/20-doc fixture (`N=3`), not as a universal claim.
 
 ---
 
 ## How It Compares
 
-| Approach | Strength | Trade-off vs. Tiny Context |
+| Approach / Notable Projects | Strength | Trade-off vs. Tiny Context |
 | --- | --- | --- |
-| **Single `AGENTS.md` / `docs/`** | Zero setup for tiny repos | Bloats quickly past 10–24 KB, burns startup tokens, or lacks deterministic path-to-doc routing |
-| **Obsidian / Notion (with or without MCP)** | Great personal cross-project vault & GUI (you can even edit `project_context/` in Obsidian) | Built to accumulate across projects rather than enforce narrow repo scope, `owns` routing, size budgets, or tool-neutral CI checks |
-| **IDE-specific rules** (`CLAUDE.md`, `.cursor/rules`, `GEMINI.md`) | Native auto-injection per tool | Tied to one vendor; duplicates drift immediately when mixing tools |
-| **Heavy spec / workflow kits** | Full PRD → Plan → Task templates | High authoring/maintenance ceremony; accumulates per-task artifacts |
-| **Code search / LSP / RAG / MCP memory** | Essential for huge codebases, enterprise wikis, and open-ended search | Complementary: RAG trades deterministic recall for bounded lookup over huge corpora, while Tiny Context guarantees must-not-miss repo invariants |
+| **Single flat `AGENTS.md` / ad-hoc `docs/`** | Zero setup; best for tiny repos (≤ 4–5 short docs) | Bloats past 24 KB truncation caps, burns startup tokens, or forces blind scanning across `docs/` |
+| **Memory Bank** (Cline / Roo pattern) | Familiar 6-file plain Markdown baseline | Mixes volatile task progress (`activeContext`/`progress`) into project memory; no `owns` routing or cap degradation |
+| **Rule syncers** (`rulesync`, `agentsync`) | Compiles one rule source across 20+ vendor filenames | Complementary: syncs host rule formats, but does not own modular on-demand memory, `owns` globs, or write-quality checks |
+| **Background hook / DB memory** (`claude-mem`, `beads`) | Automated SQLite/Chroma session capture (`claude-mem`) or Dolt task graphs (`beads`) | Requires DB/daemon/hooks or host lock-in; less transparent than Git PR-reviewed Markdown for settled invariants |
+| **Spec / workflow kits** (`spec-kit`, `OpenSpec`, `BMAD`) | Full Constitution → Spec → Proposal → Plan → Tasks lifecycle | Heavy process ceremony accumulating per-feature artifacts; Tiny Context keeps only settled durable facts |
+| **Personal PKM / Graph MCP** (`Obsidian`, `basic-memory`) | Great personal cross-project vault & `[[wikilinks]]` (you can still edit `project_context/` in Obsidian) | Built for cross-project accumulation rather than narrow repo scope, `owns` routing, or size budgets |
+| **Code structure / Docs / RAG** (`Serena`, `Context7`, LSP, RAG) | Symbol maps (`.serena`), live library docs (`Context7`), and massive wiki search | Complementary: code/LSP owns code-recoverable symbols and RAG owns huge corpora; Tiny Context owns must-not-miss repo invariants |
 
 See the full [Comparison Guide](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/comparison.md) and [FAQ](https://github.com/Seven128/project-tiny-context-harness/blob/main/docs/faq.md).
 
