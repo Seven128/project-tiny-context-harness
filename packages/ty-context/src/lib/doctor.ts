@@ -204,7 +204,7 @@ export async function runDoctor(
       }
       for (const stale of onDemand.stale_owns) {
         report.warnings.push(
-          `Review stale owns pattern on ${stale.path}: "${stale.pattern}" (path "${stale.missing_prefix}" does not exist in repository)`,
+          `Review stale owns pattern on ${stale.path}: "${stale.pattern}" (path "${stale.missing_prefix}" does not exist in repository; update owns, or delete this Context file and remove its context.toml entry if the governed scope is retired)`,
         );
       }
 

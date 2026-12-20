@@ -38,7 +38,7 @@ Instead of stuffing everything into one giant rules file, bolting on an external
 
 ```text
 your-repo/
-├── AGENTS.md                        # Compact (~820t contract) startup guide + auto-bounded Context Map shared by all coding agents
+├── AGENTS.md                        # Compact (~990t contract) startup guide + auto-bounded Context Map shared by all coding agents
 └── project_context/
     ├── global.md                    # Project goals, non-goals, and core verification commands
     ├── context.toml                 # Optional map: which doc covers which code folder
@@ -181,7 +181,7 @@ Tiny Context balances this across 4 layers by change rate:
 
 | Layer | File | When it's loaded | What goes here |
 | --- | --- | --- | --- |
-| **L0 + L1 (2-layer default)** | `AGENTS.md` (managed contract + auto-synced Context Map) | Always (~820t contract + bounded static map within `12 KB` map / `20 KB` total) | Short read/write contract + 1-hop static directory derived from `context.toml` |
+| **L0 + L1 (2-layer default)** | `AGENTS.md` (managed contract + auto-synced Context Map) | Always (~990t contract + bounded static map within `12 KB` map / `20 KB` total) | Short read/write contract + 1-hop static directory derived from `context.toml` |
 | **L1 (source of truth)** | `project_context/context.toml` | Source for `sync`, `doctor`, and `context for` | Canonical map binding code folder globs (`owns`), optional `routing = "topic-only"` cross-cutting docs, and 1-line summaries |
 | **L2** | `project_context/**/*.md` | Only default + matched module docs | Code-invisible intent, non-goals, rejected alternatives, hidden traps, boundaries, test entrypoints |
 | **L3** | Code, types, checks, design specs | On demand via `grep`/read while coding | Exact implementation values, executable mechanical invariants, adopted design prototypes |
@@ -236,7 +236,7 @@ Auto-sensing when to write only works if memory stays lean and readable over tim
 
 - **Write only what reading the code cannot show**: record goals, non-goals, rejected alternatives (e.g., skipping a local TTL cache after a stale-read bug), hidden runtime/build/platform traps (e.g., unwrapped virtualization children or minifier closure leaks), soft-target vs. hard-cap intent, and operational entrypoints—never narrate code flows, list symbols/flags, or copy exact constants.
 - **Enforce mechanics in executable code—never dump Context into code comments**: lock mechanical invariants into shared constants, types, linters, or tests. Never migrate durable Context prose into source comments: comments pollute code and break pre-edit `owns` discovery whenever a new caller or wrapper is added elsewhere.
-- **Zero-context prose, updated in place**: write clear, self-contained sentences with *scope → conditions/exceptions → prevented cost → reassessment/deletion condition*—never compress into cryptic telegraph shorthand to game a byte budget. Replace or delete superseded facts in place instead of appending dated changelogs (Git owns history).
+- **Zero-context prose, updated and deleted in place**: write clear, self-contained sentences with *scope → conditions/exceptions → prevented cost → reassessment/deletion condition*—never compress into cryptic telegraph shorthand to game a byte budget. Updating includes proactively deleting statements that are superseded, meet their deletion condition, describe removed features/traps, or are now enforced in executable code—without rewriting retired notes as history or appending dated changelogs (Git owns history); when an entire Context file has no remaining live durable facts, delete it, remove its `context.toml` entry and incoming links, and sync `AGENTS.md` (reserving `role = "archive"` with no `owns` only for intentional offline reference). Verify in code and current facts that a premise is truly gone before deleting—still-relevant rejected alternatives and live traps are not stale history, and keep rather than guess when uncertain.
 - **Split cleanly, watch health without heavy gates**: when an owner grows large, prune stale history and code restatements → move mechanics into executable code → split by `owns`. Nonblocking `doctor` checks soft budgets (`6 KB` / `16 KB` defaults, `24 KB` / `32 KB` / `45 KB` on-demand reading windows, `< 1 KB` inline map headroom), `owns` blind spots or stale globs, `archive` isolation, broken intra-Context links/`#anchor`s, and host override shadowing (`AGENTS.override.md` / `GEMINI.md`).
 
 ### 4. Sweet Spot: Where Tiny Context Fits Best
@@ -321,7 +321,7 @@ See the full [Comparison Guide](https://github.com/Seven128/project-tiny-context
 
 <br />
 
-- **Source version**: `0.16.1` | **Schema**: `5` (`upgrade-required` from schema 4)
+- **Source version**: `0.16.2` | **Schema**: `5` (`upgrade-required` from schema 4)
 
 ### Safe File Maintenance & Sync
 

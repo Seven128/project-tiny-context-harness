@@ -3,6 +3,12 @@
 All notable changes to **Tiny Context** (`project-tiny-context-harness`) are documented here.
 For full release artifacts and tags, see [GitHub Releases](https://github.com/Seven128/project-tiny-context-harness/releases).
 
+## [0.16.2] - 2026-12-21
+
+### Changed
+- **Proactive Context deletion, whole-file retirement, and anti-false-deletion boundary in L0 contract**: updated `AGENTS_CORE.md` (~3.9 KB / ~990 tokens) so updating durable Context explicitly includes proactively deleting statements that are superseded, meet their deletion condition, describe removed features/traps, or are now enforced in executable code—rather than leaving stale caveats, rewriting retired notes as history, or waiting for file bloat (Git owns history). Clarified whole-file retirement (delete the file, remove its `context.toml` entry and incoming links, and sync `AGENTS.md`, reserving `role = "archive"` with no `owns` only for intentional offline reference) and added an objective verification guardrail: verify in code and current facts that a deletion premise is truly gone before deleting—still-relevant rejected alternatives and live traps are not stale history, and keep rather than guess when uncertain.
+- **Actionable `stale_owns` retirement advice in `doctor` & aligned guides**: updated `doctor` stale-`owns` warnings to advise updating `owns` or deleting the retired Context file and its `context.toml` entry when the governed scope is retired; synced `PROJECT_SPEC.md`, `docs/DESIGN_PRINCIPLES.md`, `docs/adopt-existing-repo.md`, `docs/faq.md`, `README.md`, `README.zh-CN.md`, and `examples/minimal-context-sample/AGENTS.md`.
+
 ## [0.16.1] - 2026-12-14
 
 ### Changed

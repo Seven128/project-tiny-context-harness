@@ -221,9 +221,13 @@ read_policy = "on-demand"
 owns = ["src/sky/**"]
 summary = "Sky boundaries"
 `);
- // Fill user prose so managed block (~2.9KB) + inline map (~0.35KB) + user prose (~16.1KB) lands ~19.4KB (< 20KB cap, < 1KB headroom).
+ // Size user prose dynamically from the actual synced AGENTS.md baseline so total lands ~19.4KB (< 20KB cap, < 1KB headroom).
  const agentsPath=path.join(root,"AGENTS.md");
- await writeFile(agentsPath,`# Rules\n\n${"u".repeat(16_150)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ await writeFile(agentsPath,`# Rules\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ await runSync(root);
+ const baselineBytes=Buffer.byteLength(await readFile(agentsPath,"utf8"),"utf8");
+ const fillerBytes=Math.max(0,19_400-baselineBytes);
+ await writeFile(agentsPath,`# Rules\n\n${"u".repeat(fillerBytes)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
  await runSync(root);
  const report=await runDoctor(root);
  assert.equal(report.inline_index?.state,"active");
@@ -282,9 +286,12 @@ summary = "Low-frequency operational runbook number ${i} for release preview, ho
  }
  await writeFile(path.join(root,"project_context/context.toml"),entries.join("\n"));
 
- // Case 1: User prose sized so full (~6KB map + 12.5KB user + 2.9KB core > 20KB) steps down cleanly to core tier (~3.3KB map -> ~18.7KB total).
+ // Measure actual managed-block bytes so tier-boundary padding stays decoupled from AGENTS_CORE.md wording length.
  const agentsPath=path.join(root,"AGENTS.md");
- await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(12_500)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ const managedBaseBytes=Buffer.byteLength(await readFile(agentsPath,"utf8"),"utf8");
+
+ // Case 1: User prose sized so full (~6KB map + ~15.4KB non-map > 20KB) steps down cleanly to core tier (~3.3KB map -> ~18.7KB total).
+ await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(Math.max(0,15_400-managedBaseBytes))}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
  const coreSync=await runSync(root);
  assert.deepEqual(coreSync.blocked,[]);
  assert.match((coreSync.notices ?? []).join("\n"),/stepped down to core tier/);
@@ -303,7 +310,7 @@ summary = "Low-frequency operational runbook number ${i} for release preview, ho
  assert.match(coreDoctor.info.join("\n"),/tier=core; 16 unowned verification\/deployment runbooks deferred/);
 
  // Case 2: Slightly more user prose pushes core (>20KB) down to compact tier (descriptions trimmed, paths & owns intact).
- await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(14_350)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(Math.max(0,17_200-managedBaseBytes))}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
  const compactSync=await runSync(root);
  assert.deepEqual(compactSync.blocked,[]);
  assert.match((compactSync.notices ?? []).join("\n"),/stepped down to compact tier/);
@@ -317,7 +324,7 @@ summary = "Low-frequency operational runbook number ${i} for release preview, ho
  assert.equal(compactDoctor.inline_index?.deferred_operational_count,16);
 
  // Case 3: More user prose pushes compact (>20KB) down to outline tier (~0.9KB coarse directory signpost for 3-layer lookup).
- await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(15_600)}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
+ await writeFile(agentsPath,`# Project Rules\n\n${"u".repeat(Math.max(0,18_500-managedBaseBytes))}\n\n<!-- ty-context:managed:begin -->\nOld\n<!-- ty-context:managed:end -->\n`);
  const outlineSync=await runSync(root);
  assert.deepEqual(outlineSync.blocked,[]);
  assert.match((outlineSync.notices ?? []).join("\n"),/stepped down to outline tier/);

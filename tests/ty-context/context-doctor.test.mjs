@@ -178,7 +178,10 @@ test("schema-5 repo upgrades cleanly via upgrade --check (sync-only) and sync re
  assert.deepEqual(synced.blocked,[]);
  const updated=await readFile(agentsPath,"utf8");
  assert.match(updated,/Keep user prose intact\./);
- assert.match(updated,/rather than appending dated changelogs/);
+ assert.match(updated,/proactively deleting statements that are superseded, meet their deletion condition, describe removed features\/traps, or are now enforced in executable code/);
+ assert.match(updated,/rewriting retired notes as history, or appending dated changelogs/);
+ assert.match(updated,/When an entire Context file has no remaining live durable facts, delete the file, remove its `context\.toml` entry and incoming links, and sync `AGENTS\.md`/);
+ assert.match(updated,/Before deleting, verify in code and current facts that the premise is truly gone—still-relevant rejected alternatives and live traps are not stale history, and keep rather than guess when uncertain/);
  assert.match(updated,/self-contained prose for a zero-context fresh session/);
  assert.match(updated,/never compress into cryptic shorthand/);
  assert.match(updated,/For code-related facts, record only what reading the code cannot show/);
@@ -186,6 +189,7 @@ test("schema-5 repo upgrades cleanly via upgrade --check (sync-only) and sync re
  assert.match(updated,/soft-target vs\. hard-cap intent/);
  assert.match(updated,/never narrating code flows, symbol\/flag lists, or copying code\/design values/);
  assert.match(updated,/Prefer enforcing mechanical invariants in code/);
+ assert.match(updated,/deleting any prose once code-enforced/);
  assert.match(updated,/never turn or move durable Context into code comments/);
  assert.match(updated,/owns`-anchored module, runtime-host, or shared-contract owner/);
  assert.match(updated,/reassessment\/deletion condition/);
@@ -310,7 +314,7 @@ owns = ["src/legacy/**"]
  const warningText=report.warnings.join("\n");
  assert.match(warningText,/Review shared Context file\(s\) repeatedly consuming combined match-set budgets: project_context\/areas\/main\.md/);
  assert.match(warningText,/Review archived Context that still declares owns patterns \(src\/legacy\/\*\*\)/);
- assert.match(warningText,/Review stale owns pattern on project_context\/areas\/main\/alpha\.md: "src\/deleted-dir\/\*\*"/);
+ assert.match(warningText,/Review stale owns pattern on project_context\/areas\/main\/alpha\.md: "src\/deleted-dir\/\*\*".*update owns, or delete this Context file and remove its context\.toml entry if the governed scope is retired/);
  assert.match(warningText,/Review broken internal Context link/);
  assert.match(warningText,/Review broken internal Context anchor/);
 
