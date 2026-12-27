@@ -116,6 +116,73 @@ owns = ["**"]
   }
 });
 
+test("context inspect allows >6KB default global.md without nag, warns at >=45KB read window, and guides topic-only sub-topic splits", async () => {
+  const topicTarget = "project_context/product-profile.md";
+  const manifest = `${baseManifest()}\n[[context]]
+path = "${topicTarget}"
+role = "domain"
+read_policy = "on-demand"
+routing = "topic-only"
+`;
+  const root = await createContextProject({
+    manifest,
+    extraFiles: {
+      "project_context/global.md": `# Global\n${"g".repeat(8_500)}\n`,
+      [topicTarget]: `# Product Profile\n${"p".repeat(26_000)}\n`,
+    },
+  });
+  try {
+    const defaultResult = await inspectContext({
+      project_root: root,
+      context_path: "project_context/global.md",
+    });
+    assert.equal(
+      defaultResult.advisories.some(
+        (advisory) => advisory.code === "oversized_default_file",
+      ),
+      false,
+    );
+
+    const topicResult = await inspectContext({
+      project_root: root,
+      context_path: topicTarget,
+    });
+    const topicOversized = topicResult.advisories.find(
+      (advisory) => advisory.code === "oversized_on_demand_file",
+    );
+    assert.ok(topicOversized);
+    assert.equal(topicOversized.exceeds_single_read_window, false);
+    assert.match(topicOversized.message, /split by independent sub-topic/);
+    assert.match(
+      topicOversized.message,
+      /prefer staying above a soft budget over shortening or paraphrasing live rules/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+
+  const hugeRoot = await createContextProject({
+    extraFiles: {
+      "project_context/global.md": `# Global\n${"g".repeat(47_000)}\n`,
+    },
+  });
+  try {
+    const hugeDefault = await inspectContext({
+      project_root: hugeRoot,
+      context_path: "project_context/global.md",
+    });
+    assert.ok(
+      hugeDefault.advisories.some(
+        (advisory) =>
+          advisory.code === "oversized_default_file" &&
+          advisory.exceeds_single_read_window === true,
+      ),
+    );
+  } finally {
+    await rm(hugeRoot, { recursive: true, force: true });
+  }
+});
+
 test("context inspect supports unregistered files and produces byte-stable JSON", async () => {
   const target = "project_context/areas/main/unregistered.md";
   const root = await createContextProject({

@@ -14,6 +14,17 @@ export const DEFAULT_ON_DEMAND_FILE_SOFT_BUDGET_BYTES = 24 * 1024;
 export const DEFAULT_CONTEXT_MATCH_SOFT_BUDGET_BYTES = 32 * 1024;
 export const SINGLE_READ_WINDOW_WARNING_BYTES = 45 * 1024;
 
+export const ANTI_LOSSY_PROSE_GUIDANCE =
+  "prefer staying above a soft budget over shortening or paraphrasing live rules, verify the destination owner preserves every constraint before removing suspected duplicates, and never compress into shorthand or move Context into code comments";
+
+export function formatOnDemandSplitGuidance(
+  routing?: ContextRoutingMode | null,
+): string {
+  return routing === "topic-only"
+    ? "split by independent sub-topic (updating internal #anchor links and running sync)"
+    : "split by narrower owns";
+}
+
 export const OWNERSHIP_ADVISORY_ROLES: ReadonlySet<ContextRole> = new Set([
   "architecture",
   "foundation",
@@ -76,6 +87,7 @@ export interface OversizedOnDemandFileFinding {
   est_tokens: number;
   exceeds_single_read_window: boolean;
   unregistered: boolean;
+  routing: ContextRoutingMode | null;
 }
 
 export interface UnownedConstraintNodeFinding {
@@ -186,7 +198,7 @@ export function inspectContextNodeAdvisories(input: {
   selected_in_default: boolean;
   owns: string[];
   bytes: number;
-  default_file_soft_budget_bytes: number;
+  default_file_soft_budget_bytes?: number;
   on_demand_file_soft_budget_bytes?: number;
 }): ContextHealthAdvisory[] {
   const advisories: ContextHealthAdvisory[] = [];
@@ -207,24 +219,37 @@ export function inspectContextNodeAdvisories(input: {
   }
 
   if (input.selected_in_default) {
-    if (input.bytes > input.default_file_soft_budget_bytes) {
+    const exceedsWindow = input.bytes >= SINGLE_READ_WINDOW_WARNING_BYTES;
+    if (exceedsWindow) {
       advisories.push({
         code: "oversized_default_file",
-        message: `Default Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${input.default_file_soft_budget_bytes} byte soft budget); keep startup Context compact and move module-specific facts to on-demand owns owners.`,
+        message: `Default Context is ${input.bytes} bytes (~${estTokens} est. tokens) and exceeds a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); offload module- or scenario-specific facts to on-demand owns/topic-only owners without horizontally splitting default files like global.md—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
+        bytes: input.bytes,
+        est_tokens: estTokens,
+        soft_budget_bytes: SINGLE_READ_WINDOW_WARNING_BYTES,
+        exceeds_single_read_window: true,
+      });
+    } else if (
+      input.default_file_soft_budget_bytes !== undefined &&
+      input.bytes > input.default_file_soft_budget_bytes
+    ) {
+      advisories.push({
+        code: "oversized_default_file",
+        message: `Default Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${input.default_file_soft_budget_bytes} byte soft budget); offload module- or scenario-specific facts to on-demand owns/topic-only owners without horizontally splitting default files like global.md—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
         bytes: input.bytes,
         est_tokens: estTokens,
         soft_budget_bytes: input.default_file_soft_budget_bytes,
-        exceeds_single_read_window:
-          input.bytes >= SINGLE_READ_WINDOW_WARNING_BYTES,
+        exceeds_single_read_window: false,
       });
     }
   } else if (input.bytes > onDemandBudget) {
     const exceedsWindow = input.bytes >= SINGLE_READ_WINDOW_WARNING_BYTES;
+    const splitAction = formatOnDemandSplitGuidance(input.routing);
     advisories.push({
       code: "oversized_on_demand_file",
       message: exceedsWindow
-        ? `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget) and exceeds a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments.`
-        : `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget); prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments.`,
+        ? `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget) and exceeds a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); prune verified-obsolete or code-readable restatements or ${splitAction}—${ANTI_LOSSY_PROSE_GUIDANCE}.`
+        : `On-demand Context is ${input.bytes} bytes (~${estTokens} est. tokens > ${onDemandBudget} byte soft budget); if restructuring, prune verified-obsolete or code-readable restatements or ${splitAction}—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
       bytes: input.bytes,
       est_tokens: estTokens,
       soft_budget_bytes: onDemandBudget,
@@ -285,6 +310,7 @@ export function buildContextForAdvisories(input: {
     if (match.entry.role === "archive" || match.entry.bytes <= fileBudget)
       continue;
     const exceedsWindow = match.entry.bytes >= SINGLE_READ_WINDOW_WARNING_BYTES;
+    const splitAction = formatOnDemandSplitGuidance(match.entry.routing);
     advisories.push({
       code: "oversized_match",
       path: match.entry.path,
@@ -292,18 +318,26 @@ export function buildContextForAdvisories(input: {
       est_tokens: match.entry.est_tokens,
       exceeds_single_read_window: exceedsWindow,
       message: exceedsWindow
-        ? `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens), exceeding a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); read across chunks instead of skimming past constraints, and prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments.`
-        : `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens > ${fileBudget} byte soft budget); read in full rather than skimming, and prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments.`,
+        ? `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens), exceeding a typical single-read window (${SINGLE_READ_WINDOW_WARNING_BYTES} bytes); read across chunks instead of skimming past constraints, and prune verified-obsolete or code-readable restatements or ${splitAction}—${ANTI_LOSSY_PROSE_GUIDANCE}.`
+        : `${match.entry.path} is ${match.entry.bytes} bytes (~${match.entry.est_tokens} est. tokens > ${fileBudget} byte soft budget); read in full rather than skimming, and if restructuring prune verified-obsolete or code-readable restatements or ${splitAction}—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
     });
   }
 
   if (input.matches.length >= 2 && input.total_bytes > matchBudget) {
     const totalTokens = estimateTokens(input.total_bytes);
+    const largest = [...input.matches].sort(
+      (left, right) =>
+        right.entry.bytes - left.entry.bytes ||
+        compareUtf8Paths(left.entry.path, right.entry.path),
+    )[0];
+    const largestHint = largest
+      ? `split or narrow owns on the largest matched file (${largest.entry.path}) rather than compressing smaller shared files`
+      : "split or narrow owns on the largest matched file rather than compressing smaller shared files";
     advisories.push({
       code: "oversized_match_set",
       bytes: input.total_bytes,
       est_tokens: totalTokens,
-      message: `Matched Context totals ${input.total_bytes} bytes (~${totalTokens} est. tokens across ${input.matches.length} files > ${matchBudget} byte soft budget); read oversized owners completely rather than truncating, and prune stale history/code-readable restatements or split/narrow owns rather than compressing into shorthand or moving Context into code comments.`,
+      message: `Matched Context totals ${input.total_bytes} bytes (~${totalTokens} est. tokens across ${input.matches.length} files > ${matchBudget} byte soft budget); read oversized owners completely rather than truncating, and if restructuring ${largestHint}—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
     });
   }
 
@@ -454,6 +488,7 @@ export function summarizeOnDemandCatalogHealth(
       exceeds_single_read_window:
         entry.bytes >= SINGLE_READ_WINDOW_WARNING_BYTES,
       unregistered: entry.source === "unregistered",
+      routing: entry.routing ?? null,
     }))
     .sort(
       (left, right) =>

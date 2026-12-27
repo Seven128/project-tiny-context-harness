@@ -236,8 +236,8 @@ Matched Context owners (2):
 
 - **只写读代码本身呈现不出来的持久事实**：记录目标、非目标、被否决的方案与原因（如因脏读回灌放弃本地 TTL 缓存）、隐藏运行时/打包/平台坑点（如虚拟滚动子节点不能套外层、防压缩闭包滞留）、限额属于软目标还是硬上限以及测试入口；绝不复述代码调用流、符号清单或抄写常量值。
 - **机械约束用可执行代码锁死，绝不把 Context 迁移成代码注释**：共享常量、类型、lint、构建断言或测试属于可执行护栏；严禁把持久 Context 正文挪进源码注释——注释既污染代码，又会破坏改前按 `owns` 路由的自动感知（新增调用方时看不到藏在别处行内的注释）。
-- **面向零上下文的自然句 + 原地更新与主动删除**：把每条约束写清“范围 → 条件/例外 → 防止的代价 → 重估/删除条件”，严禁为凑字节预算压成电报体缩写；“更新”明确包含主动删除——被取代、删除条件已满足、对应功能/坑点已移除或已被可执行代码兜底的陈述直接删除，绝不留存过期备注、改写成历史说明或写日期流水账（历史留给 Git）；整份文档已无有效耐久事实时直接删文件、移除 `context.toml` 注册与指向它的链接并同步 `AGENTS.md`（仅需刻意保留离线查阅时才用无 `owns` 的 `role = "archive"`）；删除前须对照代码与当前事实核实前提确实已不成立——仍在生效的被否决方案与活坑点不是过时历史，拿不准时保留而不靠猜删。
-- **超预算的有序治理与非阻塞体检**：单文件变大时按“删过时旧史与代码复述 → 机械约束迁进可执行代码 → 按 `owns` 拆分”治理；`doctor` 非阻塞盯住默认/按需软预算（默认 `6 KB / 16 KB`、按需 `24 KB / 32 KB / 45 KB`、内联目录 `< 1 KB` 预警）、`owns` 盲区与失效路径、`archive` 归档隔离、内部链接与 `#anchor` 断链以及宿主配置遮蔽（`AGENTS.override.md` / `GEMINI.md`）。
+- **面向零上下文的自然句 + 原地更新与主动删除（无损优先）**：把每条约束写清“范围 → 条件/例外 → 防止的代价 → 重估/删除条件”，严禁为凑软字节预算压成电报体缩写、概括缩水有效规则或挤压无辜小文件（宁可略超软目标也不丢有效事实；以“重复”为由删段前须先核实目标文档原样保留每条约束）；“更新”明确包含主动删除——被取代、删除条件已满足、对应功能/坑点已移除或已被可执行代码兜底的陈述直接删除，绝不留存过期备注、改写成历史说明或写日期流水账（历史留给 Git）；整份文档已无有效耐久事实时直接删文件、移除 `context.toml` 注册与指向它的链接并同步 `AGENTS.md`（仅需刻意保留离线查阅时才用无 `owns` 的 `role = "archive"`）；删除前须对照代码与当前事实核实前提确实已不成立——仍在生效的被否决方案与活坑点不是过时历史，拿不准时保留而不靠猜删。
+- **无损拆分与“软建议 / 硬告警”分层体检**：文档变大时按“核实删除过时与代码复述 → 机械约束迁进可执行代码 → 启动文件把局部规则下沉到按需文档（不横向拆 `global.md`），按需文件按更细 `owns` 或独立子主题（`topic-only`）拆分”治理；`doctor` 把软体积预算（默认总量 `16 KB`、按需单文件 `24 KB`、组合集 `32 KB`）作为不阻断 `--strict` 的 `advisories` 建议输出，只把真风险（单文件 `>= 45 KB` 读截断、默认总量 `> 24 KB`、内联目录 `< 1 KB` 余量、`owns` 盲区与失效路径、`archive` 残留 `owns`、内部链接与 `#anchor` 断链及宿主遮蔽）放进 `warnings`。
 
 ### 4. 适用甜点区间：不追求“通吃所有规模”
 
@@ -321,7 +321,7 @@ Matched Context owners (2):
 
 <br />
 
-当前源码版本 **0.16.2**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
+当前源码版本 **0.17.0**，配置 schema **5**（schema 4 需显式执行 `upgrade`）。
 
 ### 安全文件维护与同步
 
@@ -336,8 +336,8 @@ npx --no-install ty-context context transaction status|complete|rollback
 # （在 .agent/config.yaml 设 `inline_index: false` 可切回纯 3 层模式）
 npx --no-install ty-context sync
 
-# 严格预算模式、JSON 输出或自定义软预算阈值
-npx --no-install ty-context doctor [--strict] [--json] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>] [--on-demand-file-soft-budget <bytes>] [--context-match-soft-budget <bytes>]
+# 严格风险检查、JSON 输出或自定义体积阈值
+npx --no-install ty-context doctor [--strict] [--json] [--context-total-soft-budget <bytes>] [--context-total-warning-budget <bytes>] [--context-file-soft-budget <bytes>] [--on-demand-file-soft-budget <bytes>] [--context-match-soft-budget <bytes>]
 ```
 
 - **可恢复事务落盘**：`register` / `move` 默认 dry-run；`--apply` 经路径安全检查、CAS 字节校验、无损 manifest 补丁与可恢复事务日志（`context-mutation-journal-v3`，恢复兼容 `context-mutation-journal-v2`，无法识别的 `pre-v2` 记录需用匹配版本人工恢复，无 `--force` 绕过）落盘。

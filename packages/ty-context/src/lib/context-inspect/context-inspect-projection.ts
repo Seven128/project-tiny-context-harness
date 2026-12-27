@@ -8,7 +8,6 @@ import {
   normalizeContextRoutingMode,
   type ContextRole,
 } from "../context-catalog/catalog-portable-contract.js";
-import { DEFAULT_CONTEXT_FILE_SOFT_BUDGET_BYTES } from "../context-default-footprint.js";
 import type { ContextMarkdownCatalogAnalysis } from "../context-markdown/context-markdown-types.js";
 import type { ContextInspectResult } from "./context-inspect-types.js";
 
@@ -52,7 +51,6 @@ export function projectContextInspection(input: {
     selected_in_default: selectedInDefault,
     owns,
     bytes: fileAnalysis.bytes,
-    default_file_soft_budget_bytes: DEFAULT_CONTEXT_FILE_SOFT_BUDGET_BYTES,
   });
   return {
     schema_version: 1,

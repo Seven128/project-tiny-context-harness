@@ -20,7 +20,7 @@ export {
 } from "./context-catalog/catalog-default-footprint.js";
 
 export const DEFAULT_CONTEXT_TOTAL_SOFT_BUDGET_BYTES = 16 * 1024;
-export const DEFAULT_CONTEXT_FILE_SOFT_BUDGET_BYTES = 6 * 1024;
+export const DEFAULT_CONTEXT_TOTAL_WARNING_BUDGET_BYTES = 24 * 1024;
 
 export interface DefaultContextFileFootprint {
   path: string;

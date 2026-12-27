@@ -5,8 +5,9 @@ interface DoctorCommandOptions {
   strict: boolean;
   json: boolean;
   help: boolean;
-  context_file_soft_budget_bytes: number;
+  context_file_soft_budget_bytes?: number;
   context_total_soft_budget_bytes: number;
+  context_total_warning_budget_bytes?: number;
   on_demand_file_soft_budget_bytes: number;
   context_match_soft_budget_bytes: number;
 }
@@ -23,6 +24,9 @@ export async function doctor(args: string[] = []): Promise<void> {
   } else {
     for (const line of report.info) {
       console.log(line);
+    }
+    for (const advisory of report.advisories) {
+      console.log(`advisory: ${advisory}`);
     }
     for (const warning of report.warnings) {
       console.warn(`warning: ${warning}`);
@@ -44,8 +48,6 @@ function parseDoctorArgs(args: string[]): DoctorCommandOptions {
     strict: false,
     json: false,
     help: false,
-    context_file_soft_budget_bytes:
-      CONTEXT_DOCTOR_DEFAULTS.context_file_soft_budget_bytes,
     context_total_soft_budget_bytes:
       CONTEXT_DOCTOR_DEFAULTS.context_total_soft_budget_bytes,
     on_demand_file_soft_budget_bytes:
@@ -65,6 +67,10 @@ function parseDoctorArgs(args: string[]): DoctorCommandOptions {
     else if (argument === "--context-total-soft-budget")
       index = readPositiveInteger(args, index, argument, (value) => {
         options.context_total_soft_budget_bytes = value;
+      });
+    else if (argument === "--context-total-warning-budget")
+      index = readPositiveInteger(args, index, argument, (value) => {
+        options.context_total_warning_budget_bytes = value;
       });
     else if (argument === "--on-demand-file-soft-budget")
       index = readPositiveInteger(args, index, argument, (value) => {
@@ -95,5 +101,5 @@ function readPositiveInteger(
 }
 
 function doctorHelp(): string {
-  return "ty-context doctor [--strict] [--json] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>] [--on-demand-file-soft-budget <bytes>] [--context-match-soft-budget <bytes>]\nChecks installation, structural Context, default and on-demand Context footprint/owns routing health, and observable root startup overrides. Advisory findings are nonblocking unless --strict is selected; this does not verify factual or product correctness.";
+  return "ty-context doctor [--strict] [--json] [--context-total-soft-budget <bytes>] [--context-total-warning-budget <bytes>] [--context-file-soft-budget <bytes>] [--on-demand-file-soft-budget <bytes>] [--context-match-soft-budget <bytes>]\nChecks installation, structural Context, default and on-demand Context footprint/owns routing health, and observable root startup overrides. Soft footprint budgets emit nonblocking advisories (never failing --strict); warnings cover structural, routing, truncation (>= 45 KB single-read window, AGENTS.md > 24 KB), heavy startup total (> 24 KB), and host-override hazards (failing only when --strict is selected). This does not verify factual or product correctness.";
 }

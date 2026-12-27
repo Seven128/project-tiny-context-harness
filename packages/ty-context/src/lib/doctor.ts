@@ -10,11 +10,14 @@ import {
   resolveContextForTargets,
 } from "./context-catalog/catalog-index.js";
 import {
+  ANTI_LOSSY_PROSE_GUIDANCE,
   findStaleOwnsPatterns,
+  formatOnDemandSplitGuidance,
   SINGLE_READ_WINDOW_WARNING_BYTES,
   summarizeOnDemandCatalogHealth,
   type DoctorOnDemandSummary,
 } from "./context-catalog/catalog-health.js";
+import { compareUtf8Paths } from "./context-catalog/catalog-paths.js";
 import {
   inspectInternalContextLinks,
   type DoctorInternalLinksSummary,
@@ -44,6 +47,7 @@ export interface DoctorDefaultFootprintSummary {
 
 export interface DoctorReport {
   info: string[];
+  advisories: string[];
   warnings: string[];
   errors: string[];
   default_footprint?: DoctorDefaultFootprintSummary;
@@ -56,7 +60,12 @@ export async function runDoctor(
   repository: string,
   options: ContextDoctorOptions = {},
 ): Promise<DoctorReport> {
-  const report: DoctorReport = { info: [], warnings: [], errors: [] };
+  const report: DoctorReport = {
+    info: [],
+    advisories: [],
+    warnings: [],
+    errors: [],
+  };
   let schemaVersion: string | undefined;
   let loadedCatalog: ContextCatalog | undefined;
   try {
@@ -78,12 +87,16 @@ export async function runDoctor(
     report.errors.push(...validation.errors);
     report.warnings.push(...(validation.warnings ?? []));
     const footprint = await inspectDefaultContextFootprint(repository);
-    const fileSoftBudget =
-      options.context_file_soft_budget_bytes ??
-      CONTEXT_DOCTOR_DEFAULTS.context_file_soft_budget_bytes;
+    const fileSoftBudget = options.context_file_soft_budget_bytes;
     const totalSoftBudget =
       options.context_total_soft_budget_bytes ??
       CONTEXT_DOCTOR_DEFAULTS.context_total_soft_budget_bytes;
+    const totalWarningBudget =
+      options.context_total_warning_budget_bytes ??
+      Math.max(
+        CONTEXT_DOCTOR_DEFAULTS.context_total_warning_budget_bytes,
+        totalSoftBudget,
+      );
     const onDemandFileSoftBudget =
       options.on_demand_file_soft_budget_bytes ??
       CONTEXT_DOCTOR_DEFAULTS.on_demand_file_soft_budget_bytes;
@@ -99,15 +112,34 @@ export async function runDoctor(
     report.info.push(
       `Default body files: ${footprint.files.length}; bytes: ${footprint.total_bytes} (~${defaultEstTokens} est. tokens)`,
     );
-    for (const file of footprint.files)
-      if (file.bytes > fileSoftBudget)
+    for (const file of footprint.files) {
+      if (file.bytes >= SINGLE_READ_WINDOW_WARNING_BYTES) {
         report.warnings.push(
-          `Review long default Context when useful: ${file.path} (${file.bytes} bytes > ${fileSoftBudget} byte soft budget)`,
+          `Review oversized default Context (exceeds typical single-read window of ${SINGLE_READ_WINDOW_WARNING_BYTES} bytes; offload module- or scenario-specific facts to on-demand owns/topic-only owners without horizontally splitting default files like global.md—${ANTI_LOSSY_PROSE_GUIDANCE}): ${file.path} (${file.bytes} bytes, ~${estimateTokens(file.bytes)} est. tokens)`,
         );
-    if (footprint.total_bytes > totalSoftBudget)
+      } else if (fileSoftBudget !== undefined && file.bytes > fileSoftBudget) {
+        report.advisories.push(
+          `Soft footprint advisory — default Context file ${file.path} is ${file.bytes} bytes (~${estimateTokens(file.bytes)} est. tokens > ${fileSoftBudget} byte opt-in per-file soft budget); offload module- or scenario-specific facts to on-demand owns/topic-only owners without horizontally splitting default files like global.md—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
+        );
+      }
+    }
+    const defaultBreakdown = footprint.files
+      .slice()
+      .sort(
+        (left, right) =>
+          right.bytes - left.bytes || compareUtf8Paths(left.path, right.path),
+      )
+      .map((file) => `${file.path} (${file.bytes} B)`)
+      .join(", ");
+    if (footprint.total_bytes > totalWarningBudget) {
       report.warnings.push(
-        `Review total default Context size when useful: ${footprint.total_bytes} bytes (~${defaultEstTokens} est. tokens > ${totalSoftBudget} byte soft budget)`,
+        `Review heavy total default Context footprint: ${footprint.total_bytes} bytes (~${defaultEstTokens} est. tokens > ${totalWarningBudget} byte warning budget): ${defaultBreakdown}; offload module- or scenario-specific facts to on-demand owns/topic-only owners without horizontally splitting default files like global.md—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
       );
+    } else if (footprint.total_bytes > totalSoftBudget) {
+      report.advisories.push(
+        `Soft footprint advisory — total default Context size is ${footprint.total_bytes} bytes (~${defaultEstTokens} est. tokens > ${totalSoftBudget} byte soft budget): ${defaultBreakdown}; check whether module- or scenario-specific facts can offload to on-demand owns/topic-only owners without horizontally splitting default files like global.md—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
+      );
+    }
     for (const group of footprint.duplicate_groups)
       report.warnings.push("Identical default files: " + group.join(", "));
 
@@ -156,13 +188,14 @@ export async function runDoctor(
         const label = file.unregistered
           ? "unregistered Context"
           : "on-demand Context";
+        const splitAction = formatOnDemandSplitGuidance(file.routing);
         if (file.exceeds_single_read_window) {
           report.warnings.push(
-            `Review oversized ${label} (exceeds typical single-read window of ${SINGLE_READ_WINDOW_WARNING_BYTES} bytes; prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
+            `Review oversized ${label} (exceeds typical single-read window of ${SINGLE_READ_WINDOW_WARNING_BYTES} bytes; prune verified-obsolete or code-readable restatements or ${splitAction}—${ANTI_LOSSY_PROSE_GUIDANCE}): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
           );
         } else {
-          report.warnings.push(
-            `Review oversized ${label} when useful (prune stale history/code-readable restatements or split by owns—keep prose self-contained rather than compressing into shorthand or moving Context into code comments): ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget)`,
+          report.advisories.push(
+            `Soft footprint advisory — oversized ${label} ${file.path} (${file.bytes} bytes, ~${file.est_tokens} est. tokens > ${onDemandFileSoftBudget} byte soft budget); if restructuring, prune verified-obsolete or code-readable restatements or ${splitAction}—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
           );
         }
       }
@@ -172,8 +205,12 @@ export async function runDoctor(
         const breakdown = set.matched_files
           .map((item) => `${item.path} (${item.bytes} B)`)
           .join(", ");
-        report.warnings.push(
-          `Review combined Context size matched by ${set.representative_pattern}${extra}: ${set.total_bytes} bytes (~${set.total_est_tokens} est. tokens across ${set.matched_paths.length} files > ${contextMatchSoftBudget} byte soft budget): ${breakdown}`,
+        const largestTarget = set.matched_files[0]?.path;
+        const splitTargetNote = largestTarget
+          ? `if restructuring, split or narrow owns on the largest matched file (${largestTarget}) rather than compressing smaller shared files`
+          : "if restructuring, split or narrow owns on the largest matched file rather than compressing smaller shared files";
+        report.advisories.push(
+          `Soft footprint advisory — combined Context matched by ${set.representative_pattern}${extra} totals ${set.total_bytes} bytes (~${set.total_est_tokens} est. tokens across ${set.matched_paths.length} files > ${contextMatchSoftBudget} byte soft budget): ${breakdown}; ${splitTargetNote}—${ANTI_LOSSY_PROSE_GUIDANCE}.`,
         );
       }
       if (onDemand.shared_hotspot_ancestors.length > 0) {
@@ -183,8 +220,8 @@ export async function runDoctor(
               `${item.path} (${item.bytes} B across ${item.hotspot_count} hotspots)`,
           )
           .join(", ");
-        report.warnings.push(
-          `Review shared Context file(s) repeatedly consuming combined match-set budgets: ${ancestors}; keep shared parent/area prose compact or narrow broad owns.`,
+        report.advisories.push(
+          `Soft footprint advisory — shared Context file(s) repeatedly appear in large match sets: ${ancestors}; move module-specific facts to narrower child owns if appropriate, without shortening or trimming live shared rules.`,
         );
       }
       for (const node of onDemand.unowned_constraint_nodes) {

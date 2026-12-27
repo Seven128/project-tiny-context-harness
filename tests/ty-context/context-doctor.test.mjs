@@ -10,32 +10,76 @@ import {runDoctor} from "../../packages/ty-context/dist/lib/doctor.js";
 import {runSync} from "../../packages/ty-context/dist/lib/sync-engine.js";
 import {runValidator} from "../../packages/ty-context/dist/lib/validators.js";
 const cli=fileURLToPath(new URL("../../packages/ty-context/dist/cli.js",import.meta.url));
-test("doctor size advice is nonblocking by default and strict is an explicit choice",async(t)=>{
+test("doctor soft footprint advisories are nonblocking even under --strict while heavy startup warnings fail --strict",async(t)=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"tiny-doctor-"));t.after(()=>rm(root,{recursive:true,force:true}));
  await runInit(root,{adopt:false,force:false});await writeFile(path.join(root,"project_context/global.md"),"Durable information.\n".repeat(100));
  const report=await runDoctor(root,{context_file_soft_budget_bytes:10,context_total_soft_budget_bytes:50});
  assert.deepEqual(report.errors,[]);
+ assert.deepEqual(report.warnings,[]);
  assert.match(report.info.join("\n"),/est\. tokens/);
- assert.match(report.warnings.join("\n"),/Review long default Context/);
- assert.match(report.warnings.join("\n"),/Review total default Context size/);
- const args=[cli,"doctor","--context-file-soft-budget","10","--context-total-soft-budget","50"];
- assert.equal(spawnSync(process.execPath,args,{cwd:root}).status,0);
- assert.equal(spawnSync(process.execPath,[...args,"--strict"],{cwd:root}).status,1);
- assert.notEqual(spawnSync(process.execPath,[cli,"doctor","--max-line-length","20"],{cwd:root}).status,0);
+ assert.match(report.advisories.join("\n"),/default Context file project_context\/global\.md/);
+ assert.match(report.advisories.join("\n"),/total default Context size/);
+ const softArgs=[cli,"doctor","--context-file-soft-budget","10","--context-total-soft-budget","50"];
+ const softRun=spawnSync(process.execPath,softArgs,{cwd:root,encoding:"utf8",windowsHide:true});
+ assert.equal(softRun.status,0,softRun.stderr);
+ assert.match(softRun.stdout,/advisory: Soft footprint advisory/);
+ assert.equal(spawnSync(process.execPath,[...softArgs,"--strict"],{cwd:root,windowsHide:true}).status,0);
+ const warnArgs=[cli,"doctor","--context-total-soft-budget","50","--context-total-warning-budget","100"];
+ assert.equal(spawnSync(process.execPath,warnArgs,{cwd:root,windowsHide:true}).status,0);
+ assert.equal(spawnSync(process.execPath,[...warnArgs,"--strict"],{cwd:root,windowsHide:true}).status,1);
+ assert.notEqual(spawnSync(process.execPath,[cli,"doctor","--max-line-length","20"],{cwd:root,windowsHide:true}).status,0);
 });
-test("doctor default budgets warn on oversized single default files (6KB) and total default footprint (16KB)",async(t)=>{
+test("doctor governs default startup by total budget (16KB advisory / 24KB warning) without a 6KB single-file cap and warns at 45KB read window",async(t)=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"tiny-doctor-budgets-"));t.after(()=>rm(root,{recursive:true,force:true}));
  await runInit(root,{adopt:false,force:false});
- await writeFile(path.join(root,"project_context/a.md"),"x".repeat(5_500));
- await writeFile(path.join(root,"project_context/b.md"),"y".repeat(5_500));
- await writeFile(path.join(root,"project_context/c.md"),"z".repeat(6_500));
- await writeFile(path.join(root,"project_context/context.toml"),'default_files = ["project_context/a.md", "project_context/b.md", "project_context/c.md"]\n');
- const report=await runDoctor(root);
- assert.deepEqual(report.errors,[]);
- const warnings=report.warnings.join("\n");
- assert.match(warnings,/Review long default Context when useful: project_context\/c\.md/);
- assert.doesNotMatch(warnings,/Review long default Context when useful: project_context\/a\.md/);
- assert.match(warnings,/Review total default Context size when useful:/);
+ // 1. Single global.md at 9 KB (> old 6 KB cap, well within 16 KB total) stays completely clean.
+ await writeFile(path.join(root,"project_context/global.md"),"g".repeat(9_000));
+ const singleGlobal=await runDoctor(root);
+ assert.deepEqual(singleGlobal.errors,[]);
+ assert.deepEqual(singleGlobal.warnings,[]);
+ assert.deepEqual(singleGlobal.advisories,[]);
+
+ // 2. Default total between 16 KB and 24 KB emits a nonblocking advisory (0 warnings).
+ await writeFile(path.join(root,"project_context/a.md"),"x".repeat(8_500));
+ await writeFile(path.join(root,"project_context/context.toml"),`default_files = ["project_context/a.md"]
+
+[[context]]
+path = "project_context/a.md"
+role = "architecture"
+read_policy = "default"
+`);
+ const softTotal=await runDoctor(root);
+ assert.deepEqual(softTotal.errors,[]);
+ assert.deepEqual(softTotal.warnings,[]);
+ assert.match(softTotal.advisories.join("\n"),/Soft footprint advisory — total default Context size.*global\.md/);
+ assert.equal(spawnSync(process.execPath,[cli,"doctor","--strict"],{cwd:root,windowsHide:true}).status,0);
+
+ // 3. Default total above 24 KB escalates to a warning (failing --strict).
+ await writeFile(path.join(root,"project_context/b.md"),"y".repeat(8_500));
+ await writeFile(path.join(root,"project_context/context.toml"),`default_files = ["project_context/a.md", "project_context/b.md"]
+
+[[context]]
+path = "project_context/a.md"
+role = "architecture"
+read_policy = "default"
+
+[[context]]
+path = "project_context/b.md"
+role = "domain"
+read_policy = "default"
+`);
+ const heavyTotal=await runDoctor(root);
+ assert.deepEqual(heavyTotal.errors,[]);
+ assert.match(heavyTotal.warnings.join("\n"),/Review heavy total default Context footprint:.*without horizontally splitting default files like global\.md/);
+ assert.equal(spawnSync(process.execPath,[cli,"doctor","--strict"],{cwd:root,windowsHide:true}).status,1);
+
+ // 4. A single default file >= 45 KB triggers the single-read window truncation warning.
+ await rm(path.join(root,"project_context/a.md"));
+ await rm(path.join(root,"project_context/b.md"));
+ await writeFile(path.join(root,"project_context/global.md"),"g".repeat(48_000));
+ await writeFile(path.join(root,"project_context/context.toml"),"# default only global.md\n");
+ const hugeDefault=await runDoctor(root);
+ assert.match(hugeDefault.warnings.join("\n"),/Review oversized default Context \(exceeds typical single-read window of 46080 bytes/);
 });
 
 test("doctor surfaces on-demand bloat, aggregate match hotspots, unowned constraint roles, catch-all owns, and --json without breaking validate-context",async(t)=>{
@@ -56,8 +100,10 @@ test("doctor surfaces on-demand bloat, aggregate match hotspots, unowned constra
  await writeFile(path.join(root,"project_context/modules/legacy-archive.md"),"# Archive\n");
  // 6. Catch-all owns node (should warn)
  await writeFile(path.join(root,"project_context/modules/catch-all.md"),"# Catch All\n");
- // 7. Single-file medium node (> 24KB, < 45KB) that matches alone -> should NOT trigger aggregate match set
+ // 7. Single-file medium node (> 24KB, < 45KB) that matches alone -> soft advisory only (not warning)
  await writeFile(path.join(root,"project_context/modules/medium-solo.md"),"# Solo\n"+"m".repeat(26_000)+"\n");
+ // 8. Topic-only medium node (> 24KB, < 45KB) -> soft advisory guiding sub-topic split (not owns split)
+ await writeFile(path.join(root,"project_context/modules/product-profile.md"),"# Product Profile\n"+"t".repeat(26_000)+"\n");
 
  await writeFile(path.join(root,"project_context/context.toml"),`[[context]]
 path = "project_context/modules/huge-sky.md"
@@ -111,6 +157,13 @@ path = "project_context/modules/medium-solo.md"
 role = "domain"
 read_policy = "on-demand"
 owns = ["src/solo/**"]
+
+[[context]]
+path = "project_context/modules/product-profile.md"
+role = "domain"
+read_policy = "on-demand"
+routing = "topic-only"
+summary = "Product goal, scope, and design principles"
 `);
 
  // validate-context remains completely unaffected (zero hard errors).
@@ -120,47 +173,98 @@ owns = ["src/solo/**"]
  const report=await runDoctor(root);
  assert.deepEqual(report.errors,[]);
   assert.ok(report.on_demand_summary);
-  assert.equal(report.on_demand_summary.file_count,8);
+  assert.equal(report.on_demand_summary.file_count,9);
   assert.equal(report.on_demand_summary.archived_count,1);
+  assert.equal(report.on_demand_summary.topic_only_count,1);
   assert.equal(report.on_demand_summary.largest_file?.path,"project_context/modules/huge-sky.md");
   assert.equal(report.on_demand_summary.unowned_operational_count,2);
   assert.deepEqual(report.on_demand_summary.unowned_constraint_nodes,[{path:"project_context/modules/floating-arch.md",role:"architecture"}]);
   assert.deepEqual(report.on_demand_summary.catch_all_owns,[{path:"project_context/modules/catch-all.md",patterns:["**"]}]);
 
   const infoText=report.info.join("\n");
-  assert.match(infoText,/On-demand files: 8;/);
+  assert.match(infoText,/On-demand files: 9;/);
   assert.match(infoText,/largest: project_context\/modules\/huge-sky\.md/);
   assert.match(infoText,/verification\/deployment nodes without owns: 2/);
+  assert.match(infoText,/topic-only nodes: 1/);
   assert.match(infoText,/archived: 1/);
 
+  const advisoryText=report.advisories.join("\n");
+  assert.match(advisoryText,/Soft footprint advisory — oversized on-demand Context project_context\/modules\/medium-solo\.md.*split by narrower owns.*prefer staying above a soft budget over shortening or paraphrasing live rules/);
+  assert.match(advisoryText,/Soft footprint advisory — oversized on-demand Context project_context\/modules\/product-profile\.md.*split by independent sub-topic.*prefer staying above a soft budget over shortening or paraphrasing live rules/);
+  assert.match(advisoryText,/Soft footprint advisory — combined Context matched by src\/billing\/\*\*.*billing-perf\.md \(\d+ B\).*rather than compressing smaller shared files/);
+
   const warningText=report.warnings.join("\n");
-  assert.match(warningText,/exceeds typical single-read window of 46080 bytes.*code-readable restatements.*rather than compressing into shorthand or moving Context into code comments.*huge-sky\.md/);
-  assert.match(warningText,/Review oversized on-demand Context when useful.*medium-solo\.md/);
-  assert.match(warningText,/Review combined Context size matched by src\/billing\/\*\*.*billing-perf\.md \(\d+ B\)/);
+  assert.match(warningText,/exceeds typical single-read window of 46080 bytes.*code-readable restatements.*never compress into shorthand or move Context into code comments/);
+  assert.match(warningText,/exceeds typical single-read window of 46080 bytes.*verify the destination owner preserves every constraint before removing suspected duplicates.*huge-sky\.md/);
+  assert.doesNotMatch(warningText,/Review oversized.*medium-solo\.md/);
+  assert.doesNotMatch(warningText,/Review oversized.*product-profile\.md/);
+  assert.doesNotMatch(warningText,/combined Context matched by src\/billing/);
   assert.match(warningText,/Review on-demand architecture Context with no owns patterns.*floating-arch\.md/);
   assert.match(warningText,/Review catch-all owns pattern on on-demand Context \(\*\*\).*catch-all\.md/);
   assert.doesNotMatch(warningText,/verify-runbook\.md/);
   assert.doesNotMatch(warningText,/deploy-runbook\.md/);
   assert.doesNotMatch(warningText,/legacy-archive\.md/);
 
-  // CLI --json returns structured output, exits 0 non-strict and 1 under --strict.
+  // CLI --json returns structured output including advisories, exits 0 non-strict and 1 under --strict (due to real warnings).
   const jsonRun=spawnSync(process.execPath,[cli,"doctor","--json"],{cwd:root,encoding:"utf8",windowsHide:true});
   assert.equal(jsonRun.status,0,jsonRun.stderr);
   const parsed=JSON.parse(jsonRun.stdout);
-  assert.equal(parsed.on_demand_summary.file_count,8);
+  assert.equal(parsed.on_demand_summary.file_count,9);
   assert.equal(parsed.on_demand_summary.archived_count,1);
-  assert.equal(parsed.on_demand_summary.oversized_files.length,2);
+  assert.equal(parsed.on_demand_summary.oversized_files.length,3);
+  assert.ok(parsed.advisories.length>=3);
   assert.ok(parsed.on_demand_summary.oversized_match_sets.some((entry)=>entry.representative_pattern==="src/billing/**" && entry.matched_files.length===3));
 
  const strictJsonRun=spawnSync(process.execPath,[cli,"doctor","--json","--strict"],{cwd:root,encoding:"utf8",windowsHide:true});
  assert.equal(strictJsonRun.status,1);
 
- // Custom budget flags suppress or trigger warnings cleanly.
+ // Custom budget flags suppress or trigger advisories cleanly.
  const relaxed=spawnSync(process.execPath,[cli,"doctor","--json","--on-demand-file-soft-budget","60000","--context-match-soft-budget","100000"],{cwd:root,encoding:"utf8",windowsHide:true});
  assert.equal(relaxed.status,0,relaxed.stderr);
  const relaxedParsed=JSON.parse(relaxed.stdout);
  assert.equal(relaxedParsed.on_demand_summary.oversized_files.length,0);
  assert.equal(relaxedParsed.on_demand_summary.oversized_match_sets.length,0);
+ assert.deepEqual(relaxedParsed.advisories,[]);
+});
+
+test("doctor --strict passes when only soft on-demand and match-set advisories are present (no real hazards)",async(t)=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),"tiny-doctor-soft-strict-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ await runInit(root,{adopt:false,force:false});
+ await mkdir(path.join(root,"src","billing"),{recursive:true});
+ await mkdir(path.join(root,"project_context","modules"),{recursive:true});
+ await writeFile(path.join(root,"project_context/global.md"),"g".repeat(7_000));
+ await writeFile(path.join(root,"project_context/modules/product-profile.md"),"# Profile\n"+"p".repeat(26_000)+"\n");
+ await writeFile(path.join(root,"project_context/modules/billing-a.md"),"# Billing A\n"+"a".repeat(18_000)+"\n");
+ await writeFile(path.join(root,"project_context/modules/billing-b.md"),"# Billing B\n"+"b".repeat(18_000)+"\n");
+ await writeFile(path.join(root,"project_context/context.toml"),`[[context]]
+path = "project_context/modules/product-profile.md"
+role = "domain"
+read_policy = "on-demand"
+routing = "topic-only"
+summary = "Product goal and scope"
+
+[[context]]
+path = "project_context/modules/billing-a.md"
+role = "subdomain"
+read_policy = "on-demand"
+owns = ["src/billing/**"]
+summary = "Billing UI"
+
+[[context]]
+path = "project_context/modules/billing-b.md"
+role = "contract"
+read_policy = "on-demand"
+owns = ["src/billing/**"]
+summary = "Billing API"
+`);
+ await runSync(root);
+ const report=await runDoctor(root);
+ assert.deepEqual(report.errors,[]);
+ assert.deepEqual(report.warnings,[]);
+ assert.equal(report.advisories.length,2);
+ const strictRun=spawnSync(process.execPath,[cli,"doctor","--strict"],{cwd:root,encoding:"utf8",windowsHide:true});
+ assert.equal(strictRun.status,0,strictRun.stderr);
+ assert.match(strictRun.stdout,/advisory: Soft footprint advisory/);
 });
 
 test("schema-5 repo upgrades cleanly via upgrade --check (sync-only) and sync refreshes AGENTS.md managed block losslessly",async(t)=>{
@@ -178,12 +282,19 @@ test("schema-5 repo upgrades cleanly via upgrade --check (sync-only) and sync re
  assert.deepEqual(synced.blocked,[]);
  const updated=await readFile(agentsPath,"utf8");
  assert.match(updated,/Keep user prose intact\./);
+ assert.match(updated,/Before changing shared code, public interfaces, schemas\/config fields, CLI flags, or file paths, trace callers, consumers, and affected Context owners/);
+ assert.match(updated,/bound blast radius—keep edits scoped and preserve existing compatibility unless breaking changes are explicitly authorized/);
  assert.match(updated,/proactively deleting statements that are superseded, meet their deletion condition, describe removed features\/traps, or are now enforced in executable code/);
  assert.match(updated,/rewriting retired notes as history, or appending dated changelogs/);
  assert.match(updated,/When an entire Context file has no remaining live durable facts, delete the file, remove its `context\.toml` entry and incoming links, and sync `AGENTS\.md`/);
  assert.match(updated,/Before deleting, verify in code and current facts that the premise is truly gone—still-relevant rejected alternatives and live traps are not stale history, and keep rather than guess when uncertain/);
  assert.match(updated,/self-contained prose for a zero-context fresh session/);
  assert.match(updated,/never compress into cryptic shorthand/);
+ assert.match(updated,/shorten or paraphrase live rules, or trim unrelated small files just to clear a soft byte budget/);
+ assert.match(updated,/prefer staying above a soft target over losing live facts/);
+ assert.match(updated,/verify the destination owner preserves every constraint before removing a suspected duplicate/);
+ assert.match(updated,/never splitting default files like `global\.md` horizontally/);
+ assert.match(updated,/independent sub-topic for `topic-only` docs/);
  assert.match(updated,/For code-related facts, record only what reading the code cannot show/);
  assert.match(updated,/skipping a cache after a stale-read bug/);
  assert.match(updated,/soft-target vs\. hard-cap intent/);
@@ -311,8 +422,10 @@ owns = ["src/legacy/**"]
  assert.equal(report.internal_links.broken_links.length,3);
  assert.deepEqual(report.internal_links.broken_links.map((entry)=>entry.reason),["missing_target","missing_anchor","missing_anchor"]);
 
+ const advisoryText=report.advisories.join("\n");
+ assert.match(advisoryText,/Soft footprint advisory — shared Context file\(s\) repeatedly appear in large match sets: project_context\/areas\/main\.md/);
  const warningText=report.warnings.join("\n");
- assert.match(warningText,/Review shared Context file\(s\) repeatedly consuming combined match-set budgets: project_context\/areas\/main\.md/);
+ assert.doesNotMatch(warningText,/shared Context file\(s\)/);
  assert.match(warningText,/Review archived Context that still declares owns patterns \(src\/legacy\/\*\*\)/);
  assert.match(warningText,/Review stale owns pattern on project_context\/areas\/main\/alpha\.md: "src\/deleted-dir\/\*\*".*update owns, or delete this Context file and remove its context\.toml entry if the governed scope is retired/);
  assert.match(warningText,/Review broken internal Context link/);

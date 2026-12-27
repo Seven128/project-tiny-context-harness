@@ -3,6 +3,12 @@
 All notable changes to **Tiny Context** (`project-tiny-context-harness`) are documented here.
 For full release artifacts and tags, see [GitHub Releases](https://github.com/Seven128/project-tiny-context-harness/releases).
 
+## [0.17.0] - 2026-12-28
+
+### Changed
+- **Separated soft footprint `advisories` from actionable `warnings` in `doctor`**: `DoctorReport` now exposes a dedicated `advisories: string[]` field (printed as `advisory:` lines in text mode and never failing `doctor --strict`) for soft footprint budgets (`16 KB` total default startup, `24 KB` on-demand single file, `32 KB` multi-owner match set with largest-file targeting, and shared hotspot ancestors). Removed the default `6 KB` per-default-file cap (which pressured agents to shave words out of a single coherent `global.md` even when total startup was well under `16 KB`; `--context-file-soft-budget` remains supported as an opt-in advisory override). Actionable `warnings` (failing under `--strict`) are reserved for real hazards: `>= 45 KB` single-read truncation window on any default or on-demand file, `> 24 KB` heavy total default startup footprint (`--context-total-warning-budget`), `AGENTS.md > 24 KB`, inline-map drift / `< 1 KB` headroom, broken internal links/`#anchor`s, and `owns`/`archive`/host-shadowing defects.
+- **Lossless-first anti-compression, verified deduplication, `topic-only` sub-topic splitting, and blast-radius guardrail in L0 contract**: updated `AGENTS_CORE.md` (~4.6 KB / ~1,190 tokens), `doctor`, `context inspect`, and `context for` to forbid shortening/paraphrasing live rules or trimming unrelated small files just to clear a soft byte budget (preferring staying above a soft target over losing live facts), require verifying that the destination owner preserves every constraint before removing a suspected duplicate, keep default files like `global.md` unsplit horizontally (offloading non-global rules to on-demand owners instead), guide `routing = "topic-only"` docs to split by independent sub-topic rather than `owns`, and trace callers, consumers, and affected Context owners before changing shared code, interfaces, schemas, CLI flags, or paths to bound blast radius and preserve compatibility unless breaking changes are explicitly authorized.
+
 ## [0.16.2] - 2026-12-21
 
 ### Changed

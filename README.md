@@ -236,8 +236,8 @@ Auto-sensing when to write only works if memory stays lean and readable over tim
 
 - **Write only what reading the code cannot show**: record goals, non-goals, rejected alternatives (e.g., skipping a local TTL cache after a stale-read bug), hidden runtime/build/platform traps (e.g., unwrapped virtualization children or minifier closure leaks), soft-target vs. hard-cap intent, and operational entrypoints—never narrate code flows, list symbols/flags, or copy exact constants.
 - **Enforce mechanics in executable code—never dump Context into code comments**: lock mechanical invariants into shared constants, types, linters, or tests. Never migrate durable Context prose into source comments: comments pollute code and break pre-edit `owns` discovery whenever a new caller or wrapper is added elsewhere.
-- **Zero-context prose, updated and deleted in place**: write clear, self-contained sentences with *scope → conditions/exceptions → prevented cost → reassessment/deletion condition*—never compress into cryptic telegraph shorthand to game a byte budget. Updating includes proactively deleting statements that are superseded, meet their deletion condition, describe removed features/traps, or are now enforced in executable code—without rewriting retired notes as history or appending dated changelogs (Git owns history); when an entire Context file has no remaining live durable facts, delete it, remove its `context.toml` entry and incoming links, and sync `AGENTS.md` (reserving `role = "archive"` with no `owns` only for intentional offline reference). Verify in code and current facts that a premise is truly gone before deleting—still-relevant rejected alternatives and live traps are not stale history, and keep rather than guess when uncertain.
-- **Split cleanly, watch health without heavy gates**: when an owner grows large, prune stale history and code restatements → move mechanics into executable code → split by `owns`. Nonblocking `doctor` checks soft budgets (`6 KB` / `16 KB` defaults, `24 KB` / `32 KB` / `45 KB` on-demand reading windows, `< 1 KB` inline map headroom), `owns` blind spots or stale globs, `archive` isolation, broken intra-Context links/`#anchor`s, and host override shadowing (`AGENTS.override.md` / `GEMINI.md`).
+- **Zero-context prose, updated and deleted in place (lossless first)**: write clear, self-contained sentences with *scope → conditions/exceptions → prevented cost → reassessment/deletion condition*—never compress into cryptic shorthand, shorten/paraphrase live rules, or trim unrelated small files just to clear a soft byte budget (prefer staying above a soft target over losing live facts, and verify the destination owner preserves every constraint before removing a suspected duplicate). Updating includes proactively deleting statements that are superseded, meet their deletion condition, describe removed features/traps, or are now enforced in executable code—without rewriting retired notes as history or appending dated changelogs (Git owns history); when an entire Context file has no remaining live durable facts, delete it, remove its `context.toml` entry and incoming links, and sync `AGENTS.md` (reserving `role = "archive"` with no `owns` only for intentional offline reference). Verify in code and current facts that a premise is truly gone before deleting—still-relevant rejected alternatives and live traps are not stale history, and keep rather than guess when uncertain.
+- **Split cleanly, separate soft advisories from real warnings**: when an owner grows large, prune verified-obsolete or code-readable restatements → move mechanics into executable code → offload non-global rules from default files (never splitting `global.md` horizontally) or split on-demand files by narrower `owns` (or independent sub-topics for `topic-only` docs). `doctor` reports soft footprint budgets (`16 KB` total default, `24 KB` on-demand file, `32 KB` match set) as nonblocking `advisories` (never failing `--strict`), reserving `warnings` for real hazards (`>= 45 KB` single-read truncation, `> 24 KB` heavy total default, `< 1 KB` inline map headroom, `owns` blind spots or stale globs, `archive` residual `owns`, broken intra-Context links/`#anchor`s, and host override shadowing).
 
 ### 4. Sweet Spot: Where Tiny Context Fits Best
 
@@ -321,7 +321,7 @@ See the full [Comparison Guide](https://github.com/Seven128/project-tiny-context
 
 <br />
 
-- **Source version**: `0.16.2` | **Schema**: `5` (`upgrade-required` from schema 4)
+- **Source version**: `0.17.0` | **Schema**: `5` (`upgrade-required` from schema 4)
 
 ### Safe File Maintenance & Sync
 
@@ -336,8 +336,8 @@ npx --no-install ty-context context transaction status|complete|rollback
 # (Set `inline_index: false` in .agent/config.yaml to stay in 3-layer mode)
 npx --no-install ty-context sync
 
-# Strict budget check, JSON output, or custom soft budgets
-npx --no-install ty-context doctor [--strict] [--json] [--context-file-soft-budget <bytes>] [--context-total-soft-budget <bytes>] [--on-demand-file-soft-budget <bytes>] [--context-match-soft-budget <bytes>]
+# Strict hazard check, JSON output, or custom footprint thresholds
+npx --no-install ty-context doctor [--strict] [--json] [--context-total-soft-budget <bytes>] [--context-total-warning-budget <bytes>] [--context-file-soft-budget <bytes>] [--on-demand-file-soft-budget <bytes>] [--context-match-soft-budget <bytes>]
 ```
 
 - **Recoverable file mutations**: `register` and `move` dry-run by default; `--apply` uses path-safety checks, CAS byte comparisons, lossless manifest patching, and recoverable `context-mutation-journal-v3` journals (recovery-compatible with `context-mutation-journal-v2`; unrecognized `pre-v2` journals require manual recovery with a matching old version; no `--force` bypass; multi-file writes are recoverable rather than claimed to be physically atomic).
